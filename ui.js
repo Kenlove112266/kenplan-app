@@ -459,8 +459,8 @@
       else if (k === 'name') t.name = v;
       else if (k === 'dur') { const d = Math.max(0, Math.round(+v || 0)); t.dur = d; }
       else if (k === 'pct') { setPct(t, +v); }
-      else if (k === 'start') { if (!v) return false; if (t.aStart) t.aStart = v; else if (t.manual) t.mStart = v; else { t.cons = 'SNET'; t.consDate = v; } }
-      else if (k === 'finish') { if (!v) return false; if (t.aFinish && +t.pct >= 100) { t.aFinish = v; return; } if (KP.dn(v) < t._es) { toast('วันเสร็จต้องไม่ก่อนวันเริ่ม'); return false; } const c = P._r.calOf ? P._r.calOf(t) : P._r.cal; const d = c.count(t._es, KP.dn(v)); t.dur = Math.max(t._ms ? 0 : 1, d); }
+      else if (k === 'start') { if (!v) return false; if (t.aStart && t.aFinish && KP.dn(v) > KP.dn(t.aFinish)) { toast('วันเริ่มจริงต้องไม่อยู่หลังวันเสร็จจริง (' + FD(t.aFinish) + ') — แก้วันเสร็จจริงก่อน'); renderDetail(); return false; } if (t.aStart) t.aStart = v; else if (t.manual) t.mStart = v; else { t.cons = 'SNET'; t.consDate = v; } }
+      else if (k === 'finish') { if (!v) return false; if (t.aFinish && +t.pct >= 100) { if (t.aStart && KP.dn(v) < KP.dn(t.aStart)) { toast('วันเสร็จจริงต้องไม่ก่อนวันเริ่มจริง (' + FD(t.aStart) + ')'); renderDetail(); return false; } t.aFinish = v; return; } if (KP.dn(v) < t._es) { toast('วันเสร็จต้องไม่ก่อนวันเริ่ม'); return false; } const c = P._r.calOf ? P._r.calOf(t) : P._r.cal; const d = c.count(t._es, KP.dn(v)); t.dur = Math.max(t._ms ? 0 : 1, d); }
       else if (k === 'owner') t.owner = v;
       else if (k === 'dl') t.deadline = v;
       else if (k.startsWith('code:')) { t.codes = t.codes || {}; t.codes[k.slice(5)] = v; }
@@ -901,6 +901,14 @@
     recalc(); renderAll(); if (sel != null) { revealBar(sel); drawGantt(); } toast('บันทึกการแก้ไขแล้ว · คำนวณแผนใหม่');
   }
   $('#dbody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input:not([list]),select')) { e.preventDefault(); if (!applyDirty()) e.target.blur(); } });
+  // date boxes: typing day/month/year must not re-plan after every digit (typing "12" would stop at "1").
+  // Typed dates apply when leaving the box, on Enter or on บันทึก; a date picked from the calendar applies at once.
+  { const typed = new WeakMap();
+    $('#dbody').addEventListener('keydown', e => { if (e.target.matches('input[type=date]') && e.key !== 'Enter' && e.key !== 'Tab') typed.set(e.target, Date.now()); }, true);
+    $('#dbody').addEventListener('change', e => { const el = e.target; if (!e.isTrusted || !el.matches('input[type=date]')) return; if (Date.now() - (typed.get(el) || 0) < 4000) { e.stopImmediatePropagation(); el.dataset.dirty = '1'; } }, true);
+    $('#dbody').addEventListener('mousedown', e => { if (e.target.matches && e.target.matches('input[type=date]')) typed.delete(e.target); }, true);
+    $('#dbody').addEventListener('focusout', e => { const el = e.target; if (el.matches && el.matches('input[type=date]') && el.dataset.dirty === '1') setTimeout(() => { if (el.isConnected && el.dataset.dirty === '1' && document.activeElement !== el) { el.dataset.dirty = ''; typed.delete(el); el.dispatchEvent(new Event('change', { bubbles: true })); } }, 0); });
+  }
   $('#dtabs').addEventListener('mousedown', e => { if (e.target.closest('#dSave')) { e.preventDefault(); commitDetail(); } });
   $('#dtabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { detailTab = +b.dataset.t; renderDetail(); } });
   $('#dbody').addEventListener('change', e => {
