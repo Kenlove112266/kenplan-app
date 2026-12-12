@@ -102,85 +102,107 @@
   }
   // ================= vector (SVG) renderer for PDF: real text, sharp at any zoom =================
   function renderSVG(o) {
-    const p = P(), rh = o.rh || 20, hh = 34, cols = o.cols, tw = o.showTable ? cols.reduce((a, c) => a + c.w, 0) : 0;
+    const p = P(), fs = o.fs || 10, rh = o.rh || 20, hh = Math.round(fs * 3.4), cols = o.cols, tw = o.showTable ? cols.reduce((a, c) => a + c.w, 0) : 0;
     const W = tw + Math.ceil((o.d1 - o.d0) * o.px), H = hh + (o.r1 - o.r0) * rh, rows = o.rows;
-    const X = d => +(tw + (d - o.d0) * o.px).toFixed(2), cal = p._r.cal, f = n => +(+n).toFixed(2);
+    const X = d => +(tw + (d - o.d0) * o.px).toFixed(2), cal = p._r.cal, f = n => +(+n).toFixed(2), ty = y => f(y + rh / 2 + fs * .36);
+    // group colour = top-level WBS
+    const GP = ['#2563eb', '#7c3aed', '#0d9488', '#ea580c', '#db2777', '#16a34a', '#0891b2', '#ca8a04', '#4f46e5', '#be123c'];
+    const grp = new Array(p.tasks.length); { let g = -1; p.tasks.forEach((t, i) => { if (t.level === 1) g++; grp[i] = GP[(Math.max(0, g)) % GP.length]; }); }
+    const CR = '#e11d48', DONE = '#475569', BL = '#f59e0b', HEAD = '#1e3a8a', HEAD2 = '#1d4ed8', DD = '#e11d48';
     const out = [];
-    out.push('<svg class="pv" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + f(W * o.k) + '" height="' + f(H * o.k) + '" style="display:block;font-family:inherit;text-rendering:geometricPrecision" font-size="10">');
-    out.push('<rect width="' + W + '" height="' + H + '" fill="#fff"/><rect width="' + W + '" height="' + hh + '" fill="' + LP.head + '"/>');
-    // non-working days (merged runs)
-    if (o.px >= 2.5) { let a = null; for (let d = o.d0; d <= o.d1; d++) { const off = d < o.d1 && !cal.isWork(d); if (off && a == null) a = d; if (!off && a != null) { out.push('<rect x="' + X(a) + '" y="' + hh + '" width="' + f((d - a) * o.px) + '" height="' + (H - hh) + '" fill="' + LP.week + '"/>'); a = null; } } }
-    // timescale
+    out.push('<svg class="pv" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + f(W * o.k) + '" height="' + f(H * o.k) + '" style="display:block;font-family:inherit;text-rendering:geometricPrecision" font-size="' + fs + '">');
+    out.push('<rect width="' + W + '" height="' + H + '" fill="#fff"/>');
+    // zebra + weekends
+    for (let r = o.r0; r < o.r1; r++) if ((r - o.r0) % 2) out.push('<rect x="0" y="' + (hh + (r - o.r0) * rh) + '" width="' + W + '" height="' + rh + '" fill="#f8fafc"/>');
+    if (o.px >= 2.5) { let a = null; for (let d = o.d0; d <= o.d1; d++) { const off = d < o.d1 && !cal.isWork(d); if (off && a == null) a = d; if (!off && a != null) { out.push('<rect x="' + X(a) + '" y="' + hh + '" width="' + f((d - a) * o.px) + '" height="' + (H - hh) + '" fill="#eef2f7"/>'); a = null; } } }
+    // header band
+    out.push('<rect width="' + W + '" height="' + hh + '" fill="' + HEAD2 + '"/><rect y="' + f(hh * .52) + '" width="' + W + '" height="' + f(hh * .48) + '" fill="' + HEAD + '"/>');
+    let mi = 0;
     for (let d = o.d0; d < o.d1; d++) {
       const q = KP.parts(d);
-      if (q.d === 1 || (d === o.d0 && q.d < 24)) out.push('<line x1="' + X(d) + '" y1="0" x2="' + X(d) + '" y2="' + H + '" stroke="#c9d1df" stroke-width=".8"/><text x="' + f(X(d) + 3) + '" y="12" fill="' + LP.ink + '" font-weight="600">' + KP.TH_M[q.m] + ' ' + String(q.y).slice(2) + '</text>');
-      if (o.px >= 8 && KP.wd(d) === 1) out.push('<line x1="' + X(d) + '" y1="' + hh + '" x2="' + X(d) + '" y2="' + H + '" stroke="#e7ebf2" stroke-width=".6"/><text x="' + f(X(d) + 2) + '" y="28" fill="' + LP.ink3 + '" font-size="8.5">' + q.d + '</text>');
+      if (q.d === 1 || d === o.d0) {
+        let e = d + 1; while (e < o.d1 && KP.parts(e).d !== 1) e++;
+        out.push('<rect x="' + X(d) + '" y="0" width="' + f((e - d) * o.px) + '" height="' + f(hh * .52) + '" fill="' + (mi++ % 2 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,0)') + '"/>');
+        if ((e - d) * o.px > fs * 3.2 || q.d === 1) out.push('<text x="' + f(X(d) + 4) + '" y="' + f(hh * .36) + '" fill="#fff" font-weight="700">' + KP.TH_M[q.m] + ' ' + String(q.y).slice(2) + '</text>');
+        out.push('<line x1="' + X(d) + '" y1="0" x2="' + X(d) + '" y2="' + H + '" stroke="#c7d2fe" stroke-width=".9"/>');
+      }
+      if (o.px * 7 >= fs * 2 && KP.wd(d) === 1) out.push('<line x1="' + X(d) + '" y1="' + hh + '" x2="' + X(d) + '" y2="' + H + '" stroke="#e2e8f0" stroke-width=".6"/><text x="' + f(X(d) + 2) + '" y="' + f(hh * .86) + '" fill="#c7d2fe" font-size="' + f(fs * .82) + '">' + q.d + '</text>');
     }
-    // table header
     let x = 0;
-    if (o.showTable) for (const c of cols) { out.push('<text x="' + (x + 4) + '" y="21" fill="' + LP.ink2 + '" font-weight="600">' + esc(c.t) + '</text><line x1="' + (x + c.w) + '" y1="0" x2="' + (x + c.w) + '" y2="' + H + '" stroke="' + LP.line + '" stroke-width=".8"/>'); x += c.w; }
-    out.push('<line x1="0" y1="' + hh + '" x2="' + W + '" y2="' + hh + '" stroke="#b9c3d4" stroke-width="1"/>');
-    // row backgrounds + table text
+    if (o.showTable) { out.push('<rect width="' + tw + '" height="' + hh + '" fill="' + HEAD + '"/>'); for (const c of cols) { out.push('<text x="' + (x + 5) + '" y="' + f(hh * .62) + '" fill="#fff" font-weight="700">' + esc(c.t) + '</text><line x1="' + (x + c.w) + '" y1="0" x2="' + (x + c.w) + '" y2="' + H + '" stroke="#dbe3ef" stroke-width=".8"/>'); x += c.w; } }
+    // rows: table + group tint
     const rowY = new Map();
-    for (let r = o.r0; r < o.r1; r++) { if (rows[r] >= 0) rowY.set(p.tasks[rows[r]].uid, hh + (r - o.r0) * rh); }
+    for (let r = o.r0; r < o.r1; r++) if (rows[r] >= 0) rowY.set(p.tasks[rows[r]].uid, hh + (r - o.r0) * rh);
     for (let r = o.r0; r < o.r1; r++) {
-      const y = hh + (r - o.r0) * rh, ri = rows[r];
-      if (ri < 0) continue;
-      const t = p.tasks[ri];
-      if (t._sum) out.push('<rect x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="#f1f4fa"/>');
-      out.push('<line x1="0" y1="' + (y + rh) + '" x2="' + W + '" y2="' + (y + rh) + '" stroke="#edf0f5" stroke-width=".6"/>');
+      const y = hh + (r - o.r0) * rh, ri = rows[r]; if (ri < 0) continue;
+      const t = p.tasks[ri], gc = grp[ri];
+      if (t._sum) out.push('<rect x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="' + gc + '" fill-opacity="' + (t.level === 1 ? .16 : .08) + '"/>');
+      out.push('<line x1="0" y1="' + (y + rh) + '" x2="' + W + '" y2="' + (y + rh) + '" stroke="#e5e9f0" stroke-width=".6"/>');
+      if (o.showTable) out.push('<rect x="0" y="' + y + '" width="4" height="' + rh + '" fill="' + gc + '"/>');
       x = 0;
       if (o.showTable) for (const c of cols) {
-        const tx = cellText(c, t, ri); const pad = c.k === 'name' ? 4 + (t.level - 1) * 10 : 4;
-        const col = t._crit && !t._sum && (c.k === 'name' || c.k === 'code') ? LP.crit : (t._sum ? LP.ink : '#3b4660');
+        const tx = cellText(c, t, ri), pad = c.k === 'name' ? 6 + (t.level - 1) * fs : 7;
         const right = ['dur', 'rem', 'tf', 'ff', 'var', 'cost'].includes(c.k);
-        if (tx !== '') out.push('<svg x="' + x + '" y="' + y + '" width="' + (c.w - 2) + '" height="' + rh + '"><text x="' + (right ? c.w - 6 : pad) + '" y="' + f(rh / 2 + 3.5) + '" fill="' + col + '"' + (right ? ' text-anchor="end"' : '') + (t._sum ? ' font-weight="600"' : '') + '>' + esc(tx) + '</text></svg>');
+        let col = t._crit && !t._sum && (c.k === 'name' || c.k === 'code') ? CR : (t._sum ? '#0f172a' : '#334155');
+        if (c.k === 'tf' && !t._sum && t._tf < 0) col = CR;
+        if (tx !== '') out.push('<svg x="' + x + '" y="' + y + '" width="' + (c.w - 2) + '" height="' + rh + '"><text x="' + (right ? c.w - 7 : pad) + '" y="' + ty(0) + '" fill="' + col + '"' + (right ? ' text-anchor="end"' : '') + (t._sum ? ' font-weight="700"' : '') + '>' + esc(tx) + '</text></svg>');
         x += c.w;
       }
     }
-    // relationship lines with arrowheads (drawn under bars)
-    const arrow = (x2, y2, toEnd, col) => { const s = toEnd ? 1 : -1; return '<polygon points="' + f(x2) + ',' + f(y2) + ' ' + f(x2 + s * 6) + ',' + f(y2 - 3.6) + ' ' + f(x2 + s * 6) + ',' + f(y2 + 3.6) + '" fill="' + col + '"/>'; };
+    // links
+    const ah = fs * .6;
     for (let r = o.r0; r < o.r1; r++) {
       if (rows[r] < 0) continue; const t = p.tasks[rows[r]];
       for (const l of (t.preds || [])) {
         const pr = p.tasks.find(z => z.uid === l.uid); if (!pr) continue;
         const y1r = rowY.get(l.uid), y2r = rowY.get(t.uid); if (y1r == null || y2r == null) continue;
-        const crit = pr._crit && t._crit, col = crit ? LP.crit : '#5b6478';
+        const crit = pr._crit && t._crit, col = crit ? CR : '#64748b';
         const pS = X(pr._es + (pr._msEnd ? 1 : 0)), pE = pr._ms ? pS : X(pr._ef + 1), tS = X(t._es + (t._msEnd ? 1 : 0)), tE = t._ms ? tS : X(t._ef + 1);
         const y1 = y1r + rh / 2, y2 = y2r + rh / 2;
         const fromX = (l.type === 'SS' || l.type === 'SF') ? pS : pE, toEnd = (l.type === 'FF' || l.type === 'SF'), toX = toEnd ? tE : tS;
         const dir = (l.type === 'SS' || l.type === 'SF') ? -1 : 1, ex = fromX + dir * 6;
         let d;
-        if (!toEnd && toX - 8 >= ex) d = 'M' + f(fromX) + ' ' + f(y1) + 'H' + f(ex) + 'V' + f(y2) + 'H' + f(toX - 6);
-        else { const ym = y2 + (y2 > y1 ? -rh / 2 : rh / 2), ax = toEnd ? toX + 10 : toX - 10; d = 'M' + f(fromX) + ' ' + f(y1) + 'H' + f(ex) + 'V' + f(ym) + 'H' + f(ax) + 'V' + f(y2) + 'H' + f(toEnd ? toX + 6 : toX - 6); }
-        out.push('<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + (crit ? 1.3 : 1) + '"/>' + arrow(toEnd ? toX + 0.5 : toX - 0.5, y2, toEnd, col));
+        if (!toEnd && toX - 8 >= ex) d = 'M' + f(fromX) + ' ' + f(y1) + 'H' + f(ex) + 'V' + f(y2) + 'H' + f(toX - ah);
+        else { const ym = y2 + (y2 > y1 ? -rh / 2 : rh / 2), ax = toEnd ? toX + 10 : toX - 10; d = 'M' + f(fromX) + ' ' + f(y1) + 'H' + f(ex) + 'V' + f(ym) + 'H' + f(ax) + 'V' + f(y2) + 'H' + f(toEnd ? toX + ah : toX - ah); }
+        const s2 = toEnd ? 1 : -1, hx = toEnd ? toX + .5 : toX - .5;
+        out.push('<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + (crit ? 1.4 : 1) + '"/><polygon points="' + f(hx) + ',' + f(y2) + ' ' + f(hx + s2 * ah) + ',' + f(y2 - ah * .6) + ' ' + f(hx + s2 * ah) + ',' + f(y2 + ah * .6) + '" fill="' + col + '"/>');
       }
     }
     // bars
     for (let r = o.r0; r < o.r1; r++) {
       const y = hh + (r - o.r0) * rh, ri = rows[r]; if (ri < 0) continue;
-      const t = p.tasks[ri], B = K.blOf(t);
+      const t = p.tasks[ri], gc = t.color || grp[ri], B = K.blOf(t), bh = Math.round(rh * .46), by = y + Math.round(rh * .18);
       const x1 = X(t._es + (t._msEnd ? 1 : 0)), x2 = X(t._ef + 1);
-      if (K.UI.showBL && B.s && B.f && !t._sum && !t._ms) out.push('<rect x="' + X(KP.dn(B.s)) + '" y="' + (y + rh - 6) + '" width="' + f(Math.max(2, (KP.dn(B.f) - KP.dn(B.s) + 1) * o.px)) + '" height="3" fill="' + LP.bl + '"/>');
+      if (K.UI.showBL && B.s && B.f && !t._sum && !t._ms) out.push('<rect x="' + X(KP.dn(B.s)) + '" y="' + f(by + bh + 2) + '" width="' + f(Math.max(2, (KP.dn(B.f) - KP.dn(B.s) + 1) * o.px)) + '" height="' + f(Math.max(2.5, rh * .12)) + '" rx="1" fill="' + BL + '"/>');
       let lx;
       if (t._sum) {
-        out.push('<rect x="' + x1 + '" y="' + (y + 6) + '" width="' + f(Math.max(1, x2 - x1)) + '" height="4" fill="' + LP.sum + '"/><polygon points="' + x1 + ',' + (y + 6) + ' ' + f(x1 + 4.5) + ',' + (y + 6) + ' ' + x1 + ',' + (y + 14) + '" fill="' + LP.sum + '"/><polygon points="' + x2 + ',' + (y + 6) + ' ' + f(x2 - 4.5) + ',' + (y + 6) + ' ' + x2 + ',' + (y + 14) + '" fill="' + LP.sum + '"/>');
+        const sy = y + rh * .3, sh = rh * .22;
+        out.push('<rect x="' + x1 + '" y="' + f(sy) + '" width="' + f(Math.max(1, x2 - x1)) + '" height="' + f(sh) + '" fill="' + gc + '"/><polygon points="' + x1 + ',' + f(sy) + ' ' + f(x1 + rh * .3) + ',' + f(sy) + ' ' + x1 + ',' + f(sy + rh * .5) + '" fill="' + gc + '"/><polygon points="' + x2 + ',' + f(sy) + ' ' + f(x2 - rh * .3) + ',' + f(sy) + ' ' + x2 + ',' + f(sy + rh * .5) + '" fill="' + gc + '"/>');
+        if (+t.pct > 0) out.push('<rect x="' + x1 + '" y="' + f(sy + sh * .35) + '" width="' + f((x2 - x1) * Math.min(100, t.pct) / 100) + '" height="' + f(sh * .3) + '" fill="#fff" fill-opacity=".85"/>');
         lx = x2 + 6;
       } else if (t._ms) {
-        const cy = y + rh / 2; out.push('<polygon points="' + x1 + ',' + (cy - 5.5) + ' ' + f(x1 + 5.5) + ',' + cy + ' ' + x1 + ',' + (cy + 5.5) + ' ' + f(x1 - 5.5) + ',' + cy + '" fill="' + (+t.pct >= 100 ? LP.done : t._crit ? LP.crit : LP.ms) + '"/>');
-        lx = x1 + 9;
+        const cy = y + rh / 2, s = rh * .3;
+        out.push('<polygon points="' + x1 + ',' + f(cy - s) + ' ' + f(x1 + s) + ',' + cy + ' ' + x1 + ',' + f(cy + s) + ' ' + f(x1 - s) + ',' + cy + '" fill="' + (+t.pct >= 100 ? DONE : t._crit ? CR : '#f59e0b') + '" stroke="#7c2d12" stroke-width=".8"/>');
+        lx = x1 + s + 4;
       } else {
         const segs = t._segs ? t._segs.map(s => [X(s[0]), X(s[1])]) : [[x1, x2]];
-        const fill = t._crit ? LP.crit : (t.color || LP.bar), bh = rh - 11;
-        if (segs.length > 1) out.push('<line x1="' + segs[0][1] + '" y1="' + (y + 4 + bh / 2) + '" x2="' + segs[segs.length - 1][0] + '" y2="' + (y + 4 + bh / 2) + '" stroke="' + fill + '" stroke-dasharray="2 2"/>');
-        for (const [a, b] of segs) out.push('<rect x="' + a + '" y="' + (y + 4) + '" width="' + f(Math.max(2, b - a)) + '" height="' + bh + '" rx="1.5" fill="' + fill + '"/>');
-        if (+t.pct > 0) out.push('<rect x="' + x1 + '" y="' + (y + 4) + '" width="' + f((x2 - x1) * Math.min(100, t.pct) / 100) + '" height="' + bh + '" rx="1.5" fill="' + LP.done + '"/>');
+        const fill = t._crit ? CR : gc;
+        if (segs.length > 1) out.push('<line x1="' + segs[0][1] + '" y1="' + f(by + bh / 2) + '" x2="' + segs[segs.length - 1][0] + '" y2="' + f(by + bh / 2) + '" stroke="' + fill + '" stroke-dasharray="2 2"/>');
+        for (const [a, b] of segs) out.push('<rect x="' + a + '" y="' + by + '" width="' + f(Math.max(2, b - a)) + '" height="' + bh + '" rx="' + f(bh * .3) + '" fill="' + fill + '"/>');
+        if (+t.pct > 0) {
+          const dw = (x2 - x1) * Math.min(100, t.pct) / 100;
+          out.push('<rect x="' + x1 + '" y="' + by + '" width="' + f(dw) + '" height="' + bh + '" rx="' + f(bh * .3) + '" fill="' + DONE + '"/>');
+          let st = ''; for (let sx = x1 + 3; sx < x1 + dw - 1; sx += 4) st += 'M' + f(sx) + ' ' + f(by + bh) + 'L' + f(Math.min(x1 + dw, sx + bh * .5)) + ' ' + f(by + bh - Math.min(bh, (x1 + dw - sx) * 2)) + ' ';
+          if (st) out.push('<path d="' + st + '" stroke="#94a3b8" stroke-width="1.2" fill="none"/>');
+        }
+        if (+t.pct > 0 && +t.pct < 100 && x2 - x1 > fs * 3) out.push('<text x="' + f((x1 + x2) / 2) + '" y="' + f(by + bh / 2 + fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">' + Math.round(t.pct) + '%</text>');
         lx = x2 + 5;
       }
-      if (t.deadline) { const dx = X(KP.dn(t.deadline) + 1); out.push('<polygon points="' + f(dx - 4) + ',' + (y + 1) + ' ' + f(dx + 4) + ',' + (y + 1) + ' ' + dx + ',' + (y + 7) + '" fill="' + (t._late ? LP.crit : '#16a34a') + '"/>'); }
-      if (o.labels) out.push('<text x="' + f(lx) + '" y="' + f(y + rh / 2 + 3.5) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (t._crit && !t._sum ? LP.crit : LP.ink2) + '">' + esc(t.name) + '</text>');
+      if (t.deadline) { const dx = X(KP.dn(t.deadline) + 1); out.push('<polygon points="' + f(dx - 4) + ',' + (y + 1) + ' ' + f(dx + 4) + ',' + (y + 1) + ' ' + dx + ',' + (y + 7) + '" fill="' + (t._late ? CR : '#16a34a') + '"/>'); }
+      if (o.labels) out.push('<text x="' + f(lx) + '" y="' + ty(y) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (t._crit && !t._sum ? CR : t._sum ? '#0f172a' : '#334155') + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(t.name) + '</text>');
     }
-    const xd = X(KP.dn(p.dataDate)); if (xd > tw && xd < W) out.push('<line x1="' + xd + '" y1="' + hh + '" x2="' + xd + '" y2="' + H + '" stroke="' + LP.acc + '" stroke-width="1" stroke-dasharray="4 3"/><polygon points="' + f(xd - 4) + ',' + (hh - 6) + ' ' + f(xd + 4) + ',' + (hh - 6) + ' ' + xd + ',' + hh + '" fill="' + LP.acc + '"/>');
+    const xd = X(KP.dn(p.dataDate));
+    if (xd > tw && xd < W) out.push('<line x1="' + xd + '" y1="' + hh + '" x2="' + xd + '" y2="' + H + '" stroke="' + DD + '" stroke-width="1.4" stroke-dasharray="5 3"/><rect x="' + f(xd - fs * 2.6) + '" y="' + f(hh - fs * 1.25) + '" width="' + f(fs * 5.2) + '" height="' + f(fs * 1.25) + '" rx="' + f(fs * .6) + '" fill="' + DD + '"/><text x="' + xd + '" y="' + f(hh - fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">Data Date</text>');
     out.push('</svg>');
     return out.join('');
   }
@@ -218,38 +240,44 @@
     // rows
     let rows;
     if (v.rows === 'all') rows = p.tasks.map((t, i) => i); else rows = K.__rows();
-    const cols = printColumns(); const tw = cols.reduce((a, c) => a + c.w, 0);
+    const cols = printColumns(); const tw = cols.reduce((a, c) => a + c.w, 0) * 1.25;
     let d0, d1;
     if (v.range === 'dd') { const dd = KP.dn(p.dataDate); d0 = dd - 14; d1 = dd + 56; }
     else { d0 = p._r.start - 3; d1 = p._r.finish + 10; for (const t of p.tasks) { const b = KP.dn(K.blOf(t).f); if (b != null && b + 4 > d1) d1 = b + 4; } }
     const fit = +v.fit;
     // scale content to fill the page: grow text/rows up to 1.8x when there is room; paginate when it would get smaller than 100%
-    const rh = 20, hdr = 34;
-    let k = Math.min(1.8, chh / (hdr + rows.length * rh)); if (k < 1) k = 1;
-    const cwb = cw / k, chb = chh / k;                       // page size in drawing units
-    if (v.labels === '1' && fit) for (let it = 0; it < 4; it++) {   // leave room so the last bar labels are not cut
-      const pxt = (cwb * fit - tw) / (d1 - d0); let need = d1;
-      for (const i of rows) { const t = p.tasks[i]; if (i < 0 || !t) continue; need = Math.max(need, t._ef + 1 + (t.name.length * 5.2 + 12) / pxt); }
-      d1 = Math.ceil(need);
-    }
+    // standard print text: 12px (= 9 pt) on rows of 26px; content may grow to fill the page (max 1.3x) but never shrinks — extra rows/days go to new pages
+    const FS = 12, hdr = Math.round(FS * 3.4);
+    cols.forEach(c => c.w = Math.round(c.w * 1.25)); const twS = cols.reduce((a, c) => a + c.w, 0);
+    // row height 22–26px (text stays 12px): use the tighter spacing only when it saves a page, so no page holds just a few leftover rows
+    const avail0 = chh - hdr, pagesMin = Math.max(1, Math.ceil(rows.length / Math.floor(avail0 / 22)));
+    const rh = Math.max(22, Math.min(26, Math.floor(avail0 / Math.ceil(rows.length / pagesMin))));
+    let k = Math.min(1.3, chh / (hdr + rows.length * rh)); if (k < 1) k = 1;
+    const cwb = cw / k, chb = chh / k;
+    if (v.labels === '1' && fit) { const d1max = d1 + Math.ceil((d1 - d0) * .35); for (let it = 0; it < 4; it++) {
+      const pxt = Math.max(1.6, (cwb * fit - twS) / (d1 - d0)); let need = d1;
+      for (const i of rows) { const t = p.tasks[i]; if (i < 0 || !t) continue; need = Math.max(need, t._ef + 1 + (t.name.length * FS * .55 + 14) / pxt); }
+      d1 = Math.min(d1max, Math.ceil(need));
+    } }
     const days = d1 - d0;
-    let px = fit ? (cwb * fit - tw) / days : 12; if (px < .5) px = .5;
+    let px = fit ? (cwb * fit - twS) / days : 14;
+    let pagesH = fit || Math.ceil((twS + days * px) / cwb);
+    if (px < 1.6) { px = 1.6; pagesH = Math.ceil((twS + days * px) / cwb); }   // never squash the timeline: continue on more pages
     const rowsPerPage = Math.max(1, Math.floor((chb - hdr) / rh));
     const pagesV = Math.ceil(rows.length / rowsPerPage);
-    const totalW = tw + days * px; const pagesH = fit || Math.ceil(totalW / cwb);
     const pages = [];
     for (let vi = 0; vi < pagesV; vi++) for (let hi = 0; hi < pagesH; hi++) {
       const r0 = vi * rowsPerPage, r1 = Math.min(rows.length, r0 + rowsPerPage);
       const showTable = hi === 0, startX = hi * cwb;
-      const dA = showTable ? d0 : d0 + Math.floor((startX - tw) / px), dB = Math.min(d1, d0 + Math.ceil(((hi + 1) * cwb - tw) / px));
-      const Wb = (showTable ? tw : 0) + Math.ceil((Math.max(dA + 1, dB) - dA) * px), Hb = hdr + (r1 - r0) * rh;
-      const kk = Math.min(k, cw / Wb, chh / Hb > k ? k : chh / Hb);
-      pages.push({ svg: renderSVG({ rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, labels: v.labels === '1', k: kk }), vi, hi });
+      const dA = showTable ? d0 : d0 + Math.floor((startX - twS) / px), dB = Math.min(d1, d0 + Math.ceil(((hi + 1) * cwb - twS) / px));
+      if (dA >= d1) continue;
+      pages.push({ svg: renderSVG({ rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, fs: FS, labels: v.labels === '1', k }), vi, hi });
     }
     const n = pages.length;
-    const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9px;color:#56627c"><i style="display:inline-block;width:18px;height:7px;background:' + LP.bar + '"></i>งาน <i style="display:inline-block;width:18px;height:7px;background:' + LP.crit + '"></i>วิกฤต <i style="display:inline-block;width:18px;height:7px;background:' + LP.done + '"></i>เสร็จแล้ว <i style="display:inline-block;width:18px;height:3px;background:' + LP.bl + '"></i>Baseline <span style="color:' + LP.ms + '">◆</span> Milestone <span style="color:' + LP.acc + '">┆</span> Data Date</span>' : '';
+    const chip = (bg, t, st) => '<span style="display:inline-flex;align-items:center;gap:5px"><i style="display:inline-block;width:18px;height:8px;border-radius:3px;background:' + bg + (st || '') + '"></i>' + t + '</span>';
+    const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9.5px;color:#334155">' + chip('#2563eb', 'งาน (สีตามหมวด)') + chip('#e11d48', 'วิกฤต') + chip('repeating-linear-gradient(45deg,#475569 0 3px,#94a3b8 3px 5px)', 'ส่วนที่เสร็จ') + chip('#f59e0b', 'Baseline', ';height:3px') + '<span style="color:#f59e0b">◆</span> Milestone <span style="color:#e11d48;font-weight:700">┆</span> Data Date</span>' : '';
     $('#printArea').innerHTML = '<style>@page{size:' + v.paper + ' ' + (land ? 'landscape' : 'portrait') + ';margin:0}</style>' + pages.map((pg, k) => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + M + 'px;box-sizing:border-box;font-family:inherit;color:#1b2438;background:#fff">' +
-      '<div style="height:' + headH + 'px;display:flex;gap:12px;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #2563eb;margin-bottom:6px;padding-bottom:4px">' + (br.logo ? '<img src="' + br.logo + '" style="height:' + (headH - 10) + 'px;max-width:150px;object-fit:contain">' : '') + '<div style="flex:1;line-height:1.25">' + (br.company ? '<div style="font-size:10px;color:#56627c">' + esc(br.company) + '</div>' : '') + '<b style="font-size:15px">' + esc(v.header) + '</b></div><span style="font-size:10px;color:#56627c">เริ่ม ' + F(p._r.start) + ' · เสร็จ ' + F(p._r.finish) + ' · ความก้าวหน้า ' + p._r.pct.toFixed(1) + '%</span></div>' +
+      '<div style="height:' + headH + 'px;display:flex;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1e3a8a,#2563eb 60%,#7c3aed);color:#fff;border-radius:8px;padding:0 14px;margin-bottom:6px">' + (br.logo ? '<img src="' + br.logo + '" style="height:' + (headH - 10) + 'px;max-width:150px;object-fit:contain">' : '') + '<div style="flex:1;line-height:1.25">' + (br.company ? '<div style="font-size:10px;color:#c7d2fe">' + esc(br.company) + '</div>' : '') + '<b style="font-size:16px">' + esc(v.header) + '</b></div><span style="font-size:11px;color:#e0e7ff;text-align:right">เริ่ม <b>' + F(p._r.start) + '</b> · เสร็จ <b>' + F(p._r.finish) + '</b><br>ความก้าวหน้า <b style="font-size:14px;color:#fde68a">' + p._r.pct.toFixed(1) + '%</b></span></div>' +
       '<div style="height:' + chh + 'px;overflow:hidden">' + pg.svg + '</div>' +
       (v.sign === 'all' ? '<div style="height:' + signH + 'px">' + signBlock() + '</div>' : '') +
       '<div style="height:' + (footH - (v.sign === 'all' ? signH : 0) - 6) + 'px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #d9dfea;margin-top:6px;font-size:9.5px;color:#56627c"><span>' + esc(v.footer) + '</span>' + legend + '<span>หน้า ' + (k + 1 + (v.cover ? 1 : 0)) + ' / ' + (n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0)) + (pagesH > 1 ? ' (แถว ' + (pg.vi + 1) + ', ช่วงเวลา ' + (pg.hi + 1) + ')' : '') + '</span></div></div>').join('');
