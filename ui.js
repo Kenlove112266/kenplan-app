@@ -435,7 +435,9 @@
     else if (k.startsWith('code:')) { const c = P.codes.find(x => x.id === k.slice(5)); val = (t.codes || {})[c.id] || ''; td.innerHTML = '<select><option value=""></option>' + c.values.map(z => '<option' + (z.v === val ? ' selected' : '') + ' value="' + esc(z.v) + '">' + esc(z.v + (z.desc ? ' – ' + z.desc : '')) + '</option>').join('') + '</select>'; const se = td.querySelector('select'); se.focus(); se.onchange = () => setField(t, k, se.value); se.onblur = () => renderTable(); se.onkeydown = e => { if (e.key === 'Escape') renderTable(); e.stopPropagation(); }; return; }
     else if (k.startsWith('cf:')) { const f = P.fields.find(x => x.key === k.slice(3)); val = (t.cf || {})[f.key] ?? ''; type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'; if (f.type === 'flag') { setField(t, k, !val); return; } }
     td.innerHTML = '<input type="' + type + '" value="' + esc(val) + '">';
-    const inp = td.querySelector('input'); inp.focus(); if (inp.select) try { inp.select(); } catch { }
+    const inp = td.querySelector('input');
+    const fe = type === 'date' && window.KPDate ? KPDate.wrap(inp) : inp; // date: typed as วัน/เดือน/ปี
+    fe.focus(); if (fe.select) try { fe.select(); } catch { }
     let done = false;
     const commit = ok => {
       if (done) return; done = true;
@@ -444,8 +446,9 @@
       if (String(v) === String(val)) { renderTable(); return; }
       setField(t, k, v);
     };
-    inp.onkeydown = e => { if (e.key === 'Enter') { commit(true); e.preventDefault(); moveSel(1); } else if (e.key === 'Escape') commit(false); else if (e.key === 'Tab') { commit(true); e.preventDefault(); } e.stopPropagation(); };
-    inp.onblur = () => commit(true);
+    fe.onkeydown = e => { if (e.key === 'Enter') { commit(true); e.preventDefault(); moveSel(1); } else if (e.key === 'Escape') commit(false); else if (e.key === 'Tab') { commit(true); e.preventDefault(); } e.stopPropagation(); };
+    fe.onblur = () => setTimeout(() => { if (!inp.dataset.picking && document.activeElement !== fe) commit(true); }, 0);
+    if (fe !== inp) inp.addEventListener('change', () => { if (!done) commit(true); });
   }
   function setField(t, k, v) {
     if (k === 'pred') {

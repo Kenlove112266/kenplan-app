@@ -290,3 +290,12 @@ table.dt input,table.dt select{height:27px;padding:2px 6px;width:100%}
 #pv .pdchip.on{background:color-mix(in srgb,var(--c) 22%,transparent);border-color:var(--c);color:#eef2ff;text-decoration:none}
 #pv .pdchip.on i{background:var(--c)}
 #pv .pdchip:hover{filter:brightness(1.2)}
+
+/* Thai date box (วว/ดด/ปปปป) */
+.dbx{position:relative;display:inline-flex;align-items:center;min-width:128px;vertical-align:middle}
+.form label .dbx,td .dbx{width:100%}
+.dbx .dbxt{width:100%;padding-right:28px;font-variant-numeric:tabular-nums}
+.dbx .dbxt.bad{border-color:#e11d48;box-shadow:0 0 0 2px rgba(225,29,72,.25)}
+.dbx .dbxb{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--ink2);padding:3px;cursor:pointer;display:flex;border-radius:4px}
+.dbx .dbxb:hover{color:var(--acc);background:var(--accbg)}
+.dbx .dbxh{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;padding:0;border:0}
