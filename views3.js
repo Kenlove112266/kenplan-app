@@ -108,7 +108,9 @@
     // group colour = top-level WBS
     const GP = ['#2563eb', '#7c3aed', '#0d9488', '#ea580c', '#db2777', '#16a34a', '#0891b2', '#ca8a04', '#4f46e5', '#be123c'];
     const grp = new Array(p.tasks.length); { let g = -1; p.tasks.forEach((t, i) => { if (t.level === 1) g++; grp[i] = GP[(Math.max(0, g)) % GP.length]; }); }
+    const S = Object.assign({ crit: 1, done: 1, pct: 1, bl: K.UI.showBL, ms: 1, dd: 1, links: 1, dl: 1 }, o.show || {});
     const CR = '#e11d48', DONE = '#475569', BL = '#f59e0b', HEAD = '#1e3a8a', HEAD2 = '#1d4ed8', DD = '#e11d48';
+    const isC = t => S.crit && t._crit;
     const out = [];
     out.push('<svg class="pv" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + f(W * o.k) + '" height="' + f(H * o.k) + '" style="display:block;font-family:inherit;text-rendering:geometricPrecision" font-size="' + fs + '">');
     out.push('<rect width="' + W + '" height="' + H + '" fill="#fff"/>');
@@ -143,7 +145,7 @@
       if (o.showTable) for (const c of cols) {
         const tx = cellText(c, t, ri), pad = c.k === 'name' ? 6 + (t.level - 1) * fs : 7;
         const right = ['dur', 'rem', 'tf', 'ff', 'var', 'cost'].includes(c.k);
-        let col = t._crit && !t._sum && (c.k === 'name' || c.k === 'code') ? CR : (t._sum ? '#0f172a' : '#334155');
+        let col = isC(t) && !t._sum && (c.k === 'name' || c.k === 'code') ? CR : (t._sum ? '#0f172a' : '#334155');
         if (c.k === 'tf' && !t._sum && t._tf < 0) col = CR;
         if (tx !== '') out.push('<svg x="' + x + '" y="' + y + '" width="' + (c.w - 2) + '" height="' + rh + '"><text x="' + (right ? c.w - 7 : pad) + '" y="' + ty(0) + '" fill="' + col + '"' + (right ? ' text-anchor="end"' : '') + (t._sum ? ' font-weight="700"' : '') + '>' + esc(tx) + '</text></svg>');
         x += c.w;
@@ -151,12 +153,12 @@
     }
     // links
     const ah = fs * .6;
-    for (let r = o.r0; r < o.r1; r++) {
+    if (S.links) for (let r = o.r0; r < o.r1; r++) {
       if (rows[r] < 0) continue; const t = p.tasks[rows[r]];
       for (const l of (t.preds || [])) {
         const pr = p.tasks.find(z => z.uid === l.uid); if (!pr) continue;
         const y1r = rowY.get(l.uid), y2r = rowY.get(t.uid); if (y1r == null || y2r == null) continue;
-        const crit = pr._crit && t._crit, col = crit ? CR : '#64748b';
+        const crit = isC(pr) && isC(t), col = crit ? CR : '#64748b';
         const pS = X(pr._es + (pr._msEnd ? 1 : 0)), pE = pr._ms ? pS : X(pr._ef + 1), tS = X(t._es + (t._msEnd ? 1 : 0)), tE = t._ms ? tS : X(t._ef + 1);
         const y1 = y1r + rh / 2, y2 = y2r + rh / 2;
         const fromX = (l.type === 'SS' || l.type === 'SF') ? pS : pE, toEnd = (l.type === 'FF' || l.type === 'SF'), toX = toEnd ? tE : tS;
@@ -173,36 +175,37 @@
       const y = hh + (r - o.r0) * rh, ri = rows[r]; if (ri < 0) continue;
       const t = p.tasks[ri], gc = t.color || grp[ri], B = K.blOf(t), bh = Math.round(rh * .46), by = y + Math.round(rh * .18);
       const x1 = X(t._es + (t._msEnd ? 1 : 0)), x2 = X(t._ef + 1);
-      if (K.UI.showBL && B.s && B.f && !t._sum && !t._ms) out.push('<rect x="' + X(KP.dn(B.s)) + '" y="' + f(by + bh + 2) + '" width="' + f(Math.max(2, (KP.dn(B.f) - KP.dn(B.s) + 1) * o.px)) + '" height="' + f(Math.max(2.5, rh * .12)) + '" rx="1" fill="' + BL + '"/>');
+      if (S.bl && B.s && B.f && !t._sum && !t._ms) out.push('<rect x="' + X(KP.dn(B.s)) + '" y="' + f(by + bh + 2) + '" width="' + f(Math.max(2, (KP.dn(B.f) - KP.dn(B.s) + 1) * o.px)) + '" height="' + f(Math.max(2.5, rh * .12)) + '" rx="1" fill="' + BL + '"/>');
       let lx;
       if (t._sum) {
         const sy = y + rh * .3, sh = rh * .22;
         out.push('<rect x="' + x1 + '" y="' + f(sy) + '" width="' + f(Math.max(1, x2 - x1)) + '" height="' + f(sh) + '" fill="' + gc + '"/><polygon points="' + x1 + ',' + f(sy) + ' ' + f(x1 + rh * .3) + ',' + f(sy) + ' ' + x1 + ',' + f(sy + rh * .5) + '" fill="' + gc + '"/><polygon points="' + x2 + ',' + f(sy) + ' ' + f(x2 - rh * .3) + ',' + f(sy) + ' ' + x2 + ',' + f(sy + rh * .5) + '" fill="' + gc + '"/>');
-        if (+t.pct > 0) out.push('<rect x="' + x1 + '" y="' + f(sy + sh * .35) + '" width="' + f((x2 - x1) * Math.min(100, t.pct) / 100) + '" height="' + f(sh * .3) + '" fill="#fff" fill-opacity=".85"/>');
+        if (S.done && +t.pct > 0) out.push('<rect x="' + x1 + '" y="' + f(sy + sh * .35) + '" width="' + f((x2 - x1) * Math.min(100, t.pct) / 100) + '" height="' + f(sh * .3) + '" fill="#fff" fill-opacity=".85"/>');
         lx = x2 + 6;
       } else if (t._ms) {
+        if (!S.ms) { lx = x1 + 4; } else {
         const cy = y + rh / 2, s = rh * .3;
-        out.push('<polygon points="' + x1 + ',' + f(cy - s) + ' ' + f(x1 + s) + ',' + cy + ' ' + x1 + ',' + f(cy + s) + ' ' + f(x1 - s) + ',' + cy + '" fill="' + (+t.pct >= 100 ? DONE : t._crit ? CR : '#f59e0b') + '" stroke="#7c2d12" stroke-width=".8"/>');
-        lx = x1 + s + 4;
+        out.push('<polygon points="' + x1 + ',' + f(cy - s) + ' ' + f(x1 + s) + ',' + cy + ' ' + x1 + ',' + f(cy + s) + ' ' + f(x1 - s) + ',' + cy + '" fill="' + (+t.pct >= 100 && S.done ? DONE : isC(t) ? CR : '#f59e0b') + '" stroke="#7c2d12" stroke-width=".8"/>');
+        lx = x1 + s + 4; }
       } else {
         const segs = t._segs ? t._segs.map(s => [X(s[0]), X(s[1])]) : [[x1, x2]];
-        const fill = t._crit ? CR : gc;
+        const fill = isC(t) ? CR : gc;
         if (segs.length > 1) out.push('<line x1="' + segs[0][1] + '" y1="' + f(by + bh / 2) + '" x2="' + segs[segs.length - 1][0] + '" y2="' + f(by + bh / 2) + '" stroke="' + fill + '" stroke-dasharray="2 2"/>');
         for (const [a, b] of segs) out.push('<rect x="' + a + '" y="' + by + '" width="' + f(Math.max(2, b - a)) + '" height="' + bh + '" rx="' + f(bh * .3) + '" fill="' + fill + '"/>');
-        if (+t.pct > 0) {
+        if (S.done && +t.pct > 0) {
           const dw = (x2 - x1) * Math.min(100, t.pct) / 100;
           out.push('<rect x="' + x1 + '" y="' + by + '" width="' + f(dw) + '" height="' + bh + '" rx="' + f(bh * .3) + '" fill="' + DONE + '"/>');
           let st = ''; for (let sx = x1 + 3; sx < x1 + dw - 1; sx += 4) st += 'M' + f(sx) + ' ' + f(by + bh) + 'L' + f(Math.min(x1 + dw, sx + bh * .5)) + ' ' + f(by + bh - Math.min(bh, (x1 + dw - sx) * 2)) + ' ';
           if (st) out.push('<path d="' + st + '" stroke="#94a3b8" stroke-width="1.2" fill="none"/>');
         }
-        if (+t.pct > 0 && +t.pct < 100 && x2 - x1 > fs * 3) out.push('<text x="' + f((x1 + x2) / 2) + '" y="' + f(by + bh / 2 + fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">' + Math.round(t.pct) + '%</text>');
+        if (S.pct && +t.pct > 0 && +t.pct < 100 && x2 - x1 > fs * 3) out.push('<text x="' + f((x1 + x2) / 2) + '" y="' + f(by + bh / 2 + fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">' + Math.round(t.pct) + '%</text>');
         lx = x2 + 5;
       }
-      if (t.deadline) { const dx = X(KP.dn(t.deadline) + 1); out.push('<polygon points="' + f(dx - 4) + ',' + (y + 1) + ' ' + f(dx + 4) + ',' + (y + 1) + ' ' + dx + ',' + (y + 7) + '" fill="' + (t._late ? CR : '#16a34a') + '"/>'); }
-      if (o.labels) out.push('<text x="' + f(lx) + '" y="' + ty(y) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (t._crit && !t._sum ? CR : t._sum ? '#0f172a' : '#334155') + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(t.name) + '</text>');
+      if (S.dl && t.deadline) { const dx = X(KP.dn(t.deadline) + 1); out.push('<polygon points="' + f(dx - 4) + ',' + (y + 1) + ' ' + f(dx + 4) + ',' + (y + 1) + ' ' + dx + ',' + (y + 7) + '" fill="' + (t._late ? CR : '#16a34a') + '"/>'); }
+      if (o.labels) out.push('<text x="' + f(lx) + '" y="' + ty(y) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (isC(t) && !t._sum ? CR : t._sum ? '#0f172a' : '#334155') + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(t.name) + '</text>');
     }
     const xd = X(KP.dn(p.dataDate));
-    if (xd > tw && xd < W) out.push('<line x1="' + xd + '" y1="' + hh + '" x2="' + xd + '" y2="' + H + '" stroke="' + DD + '" stroke-width="1.4" stroke-dasharray="5 3"/><rect x="' + f(xd - fs * 2.6) + '" y="' + f(hh - fs * 1.25) + '" width="' + f(fs * 5.2) + '" height="' + f(fs * 1.25) + '" rx="' + f(fs * .6) + '" fill="' + DD + '"/><text x="' + xd + '" y="' + f(hh - fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">Data Date</text>');
+    if (S.dd && xd > tw && xd < W) out.push('<line x1="' + xd + '" y1="' + hh + '" x2="' + xd + '" y2="' + H + '" stroke="' + DD + '" stroke-width="1.4" stroke-dasharray="5 3"/><rect x="' + f(xd - fs * 2.6) + '" y="' + f(hh - fs * 1.25) + '" width="' + f(fs * 5.2) + '" height="' + f(fs * 1.25) + '" rx="' + f(fs * .6) + '" fill="' + DD + '"/><text x="' + xd + '" y="' + f(hh - fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">Data Date</text>');
     out.push('</svg>');
     return out.join('');
   }
@@ -216,7 +219,11 @@
     const inc = new Set(T.filter((t, i) => !isSum(i)).map(t => t.uid));
     const open = new Set(T.filter((t, i) => isSum(i) && t.level === 1).map(t => t.uid));
     let incA = [];
-    const calcInc = () => { incA = new Array(N).fill(false); for (let i = N - 1; i >= 0; i--) { if (!isSum(i)) incA[i] = inc.has(T[i].uid); else for (let j = i + 1; j < ends[i]; j++) if (!isSum(j) && incA[j]) { incA[i] = true; break; } } };
+    // what to show on the chart (each item can be switched on/off) and which kinds of task to print
+    const show = { labels: 1, crit: 1, done: 1, pct: 1, bl: K.UI.showBL ? 1 : 0, ms: 1, dd: 1, links: 1, dl: 1 };
+    const flt = { crit: 1, ncrit: 1, done: 1, prog: 1, todo: 1, ms: 1 };
+    const pass = t => (t._crit ? flt.crit : flt.ncrit) && (+t.pct >= 100 ? flt.done : +t.pct > 0 ? flt.prog : flt.todo) && (!t._ms || flt.ms);
+    const calcInc = () => { incA = new Array(N).fill(false); for (let i = N - 1; i >= 0; i--) { if (!isSum(i)) incA[i] = inc.has(T[i].uid) && !!pass(T[i]); else for (let j = i + 1; j < ends[i]; j++) if (!isSum(j) && incA[j]) { incA[i] = true; break; } } };
     const leafStat = i => { let a = 0, c = 0; for (let j = i + 1; j < ends[i]; j++) if (!isSum(j)) { a++; if (inc.has(T[j].uid)) c++; } return [c, a]; };
     function build(v) {
     const [mw, mh] = PAPER[v.paper]; const land = v.orient === 'l';
@@ -259,11 +266,11 @@
       const showTable = hi === 0, startX = hi * cwb;
       const dA = showTable ? d0 : d0 + Math.floor((startX - twS) / px), dB = Math.min(d1, d0 + Math.ceil(((hi + 1) * cwb - twS) / px));
       if (dA >= d1) continue;
-      pages.push({ svg: renderSVG({ rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, fs: FS, labels: v.labels === '1', k }), vi, hi });
+      pages.push({ svg: renderSVG({ rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, fs: FS, labels: v.labels === '1', k, show }), vi, hi });
     }
     const n = pages.length;
     const chip = (bg, t, st) => '<span style="display:inline-flex;align-items:center;gap:5px"><i style="display:inline-block;width:18px;height:8px;border-radius:3px;background:' + bg + (st || '') + '"></i>' + t + '</span>';
-    const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9.5px;color:#334155">' + chip('#2563eb', 'งาน (สีตามหมวด)') + chip('#e11d48', 'วิกฤต') + chip('repeating-linear-gradient(45deg,#475569 0 3px,#94a3b8 3px 5px)', 'ส่วนที่เสร็จ') + chip('#f59e0b', 'Baseline', ';height:3px') + '<span style="color:#f59e0b">◆</span> Milestone <span style="color:#e11d48;font-weight:700">┆</span> Data Date</span>' : '';
+    const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9.5px;color:#334155">' + chip('#2563eb', 'งาน (สีตามหมวด)') + (show.crit ? chip('#e11d48', 'วิกฤต') : '') + (show.done ? chip('repeating-linear-gradient(45deg,#475569 0 3px,#94a3b8 3px 5px)', 'ส่วนที่เสร็จ') : '') + (show.bl ? chip('#f59e0b', 'Baseline', ';height:3px') : '') + (show.ms ? '<span><span style="color:#f59e0b">◆</span> Milestone</span>' : '') + (show.dd ? '<span><span style="color:#e11d48;font-weight:700">┆</span> Data Date</span>' : '') + '</span>' : '';
     let html = '<style>@page{size:' + v.paper + ' ' + (land ? 'landscape' : 'portrait') + ';margin:0}</style>' + pages.map((pg, k) => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + M + 'px;box-sizing:border-box;font-family:inherit;color:#1b2438;background:#fff">' +
       '<div style="height:' + headH + 'px;display:flex;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1e3a8a,#2563eb 60%,#7c3aed);color:#fff;border-radius:8px;padding:0 14px;margin-bottom:6px">' + (br.logo ? '<img src="' + br.logo + '" style="height:' + (headH - 10) + 'px;max-width:150px;object-fit:contain">' : '') + '<div style="flex:1;line-height:1.25">' + (br.company ? '<div style="font-size:10px;color:#c7d2fe">' + esc(br.company) + '</div>' : '') + '<b style="font-size:16px">' + esc(v.header) + '</b></div><span style="font-size:11px;color:#e0e7ff;text-align:right">เริ่ม <b>' + F(p._r.start) + '</b> · เสร็จ <b>' + F(p._r.finish) + '</b><br>ความก้าวหน้า <b style="font-size:14px;color:#fde68a">' + p._r.pct.toFixed(1) + '%</b></span></div>' +
       '<div style="height:' + chh + 'px;overflow:hidden">' + pg.svg + '</div>' +
@@ -281,12 +288,12 @@
       '<label>ช่วงเวลา' + sel('range', [['all', 'ตามงานที่เลือก'], ['dd', 'Data Date −2 ถึง +8 สัปดาห์']], 'all') + '</label>' +
       '<label>พอดีกระดาษ (กว้าง)' + sel('fit', [['1', '1 หน้า'], ['2', '2 หน้า'], ['3', '3 หน้า'], ['0', 'ตามมาตราส่วนหน้าจอ']], '1') + '</label>' +
       '<label>แถวที่พิมพ์' + sel('rows', [['all', 'ทุกงาน'], ['view', 'ตามที่แสดง (ตัวกรอง/ยุบ)']], 'all') + '</label>' +
-      '<label>ชื่องานบนแท่ง' + sel('labels', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
+
       '<label class="w2">หัวกระดาษ<input name="header" value="' + esc(U.pHeader || p.name) + '"></label>' +
       '<label class="w2">ท้ายกระดาษ (ซ้าย)<input name="footer" value="' + esc(U.pFooter || 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today()) + '"></label>' +
       '<label>หน้าปก' + sel('cover', [['', 'ไม่มี'], ['exec', 'สรุปผู้บริหาร']], U.pCover || '') + '</label>' +
       '<label>ช่องลงนาม' + sel('sign', [['', 'ไม่มี'], ['last', 'หน้าสุดท้าย'], ['all', 'ทุกหน้า']], U.pSign || '') + '</label>' +
-      '<label>คำอธิบายสัญลักษณ์' + sel('legend', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
+      '<label class="w2">คำอธิบายสัญลักษณ์ท้ายหน้า' + sel('legend', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
       '<label>โลโก้ (PNG/JPG)<input type="file" id="pLogo" accept="image/png,image/jpeg"></label>' +
       '<label class="w2">บริษัท / หน่วยงาน<input name="company" value="' + esc(br.company || '') + '"></label>' +
       '<label>ผู้จัดทำ<input name="prep" value="' + esc(br.prep || '') + '"></label><label>ผู้ตรวจสอบ<input name="chk" value="' + esc(br.chk || '') + '"></label>' +
@@ -298,14 +305,23 @@
       '<span class="mut" id="pdBusy" style="font-size:12px"></span><button class="btn" data-z="-1">−</button><span id="pvz" class="mut" style="min-width:52px;text-align:center"></span><button class="btn" data-z="1">+</button><button class="btn" data-z="0">พอดีจอ</button></div>' +
       '<div class="pd"><div class="pdside">' +
       '<div class="pdsec"><div class="pdtt">เลือกงานที่จะพิมพ์ <span class="mut" id="pdCnt"></span></div>' +
-      '<div class="pdq"><button class="btn" data-q="all">ทั้งหมด</button><button class="btn" data-q="none">ไม่เลือก</button><button class="btn" data-q="crit">เฉพาะวิกฤต</button><button class="btn" data-q="open">ยังไม่เสร็จ</button><button class="btn" data-q="exp">ขยาย</button><button class="btn" data-q="col">ยุบ</button></div>' +
+      '<div class="pdlab">พิมพ์งานประเภท <span class="mut">(กดเพื่อเปิด/ปิด)</span></div><div class="pdchips" id="pdFlt"></div>' +
+      '<div class="pdlab">แสดงบนแผนภูมิ <span class="mut">(กดเพื่อเปิด/ปิด)</span></div><div class="pdchips" id="pdShow"></div>' +
+      '<div class="pdlab">เลือกหมวด / งาน</div><div class="pdq"><button class="btn" data-q="all">เลือกทั้งหมด</button><button class="btn" data-q="none">ไม่เลือกเลย</button><button class="btn" data-q="exp">ขยายทุกหมวด</button><button class="btn" data-q="col">ยุบทุกหมวด</button></div>' +
       '<div class="pdtree" id="pdTree"></div></div><details open class="pdsec"><summary>ตั้งค่าหน้ากระดาษ</summary>' + form + '</details></div>' +
       '<div class="pvbody paper pdview"><div class="pvin"></div></div></div>' +
       '<div class="pvfoot"><span class="mut">ปรับค่าหรือติ๊กเลือกงานทางซ้าย ตัวอย่างทางขวาเปลี่ยนทันที</span><span style="flex:1"></span><button class="btn" data-a="0">ยกเลิก</button><button class="btn pri" data-a="1">' + (direct ? 'พิมพ์' : 'บันทึก PDF') + '</button></div></div>';
     el.style.display = 'flex';
     const inn = el.querySelector('.pvin'), view = el.querySelector('.pdview'), tree = el.querySelector('#pdTree');
     let z = 0, cur = null, newLogo = null;
-    const vals = () => { const o = {}; el.querySelectorAll('.pdside [name]').forEach(i => o[i.name] = i.value); return o; };
+    const vals = () => { const o = {}; el.querySelectorAll('.pdside [name]').forEach(i => o[i.name] = i.value); o.labels = show.labels ? '1' : '0'; return o; };
+    const FLT = [['crit', 'งานวิกฤต', '#e11d48'], ['ncrit', 'งานไม่วิกฤต', '#2563eb'], ['done', 'เสร็จแล้ว', '#64748b'], ['prog', 'กำลังทำ', '#0d9488'], ['todo', 'ยังไม่เริ่ม', '#7c3aed'], ['ms', 'Milestone', '#f59e0b']];
+    const SHW = [['labels', 'ชื่องานบนแท่ง', '#94a3b8'], ['crit', 'สีแดงงานวิกฤต', '#e11d48'], ['done', 'ส่วนที่เสร็จ (ลายขีด)', '#64748b'], ['pct', '% บนแท่ง', '#0d9488'], ['bl', 'Baseline', '#f59e0b'], ['ms', 'สัญลักษณ์ Milestone ◆', '#f59e0b'], ['dd', 'เส้น Data Date', '#e11d48'], ['links', 'เส้นความสัมพันธ์', '#64748b'], ['dl', 'Deadline ▼', '#16a34a']];
+    const drawChips = () => {
+      const cnt = k => T.filter((t, i) => !isSum(i) && (k === 'crit' ? t._crit : k === 'ncrit' ? !t._crit : k === 'done' ? +t.pct >= 100 : k === 'prog' ? +t.pct > 0 && +t.pct < 100 : k === 'todo' ? !(+t.pct > 0) : t._ms)).length;
+      el.querySelector('#pdFlt').innerHTML = FLT.map(([k, t, c]) => '<button class="pdchip' + (flt[k] ? ' on' : '') + '" data-f="' + k + '" style="--c:' + c + '"><i></i>' + t + ' <span>' + cnt(k) + '</span></button>').join('');
+      el.querySelector('#pdShow').innerHTML = SHW.map(([k, t, c]) => '<button class="pdchip' + (show[k] ? ' on' : '') + '" data-s="' + k + '" style="--c:' + c + '"><i></i>' + t + '</button>').join('');
+    };
     const applyBrand = v => { Object.assign(br, { company: v.company, prep: v.prep, chk: v.chk, appr: v.appr, logo: newLogo || (v.logoKeep === '0' ? '' : orig.logo || '') }); };
     const zoomTxt = () => { inn.style.zoom = z; el.querySelector('#pvz').textContent = Math.round(z * 100) + '%'; };
     const fitZ = () => { if (cur) { z = Math.max(.15, Math.min(2, (view.clientWidth - 40) / cur.pw)); zoomTxt(); } };
@@ -327,13 +343,13 @@
         let ch = '', cls = '';
         if (s) { const [c, a] = leafStat(i); ch = c && c === a ? ' checked' : ''; cls = c && c < a ? ' data-ind="1"' : ''; if (!open.has(t.uid)) skip = ends[i]; }
         else ch = inc.has(t.uid) ? ' checked' : '';
-        const col = t._crit && !s ? ' style="color:#fb7185"' : '';
+        const col = !s && !pass(t) ? ' style="opacity:.38;text-decoration:line-through"' : t._crit && !s ? ' style="color:#fb7185"' : '';
         out += '<div class="pdr' + (s ? ' sum' : '') + '" style="padding-left:' + (6 + (t.level - 1) * 16) + 'px">' +
           (s ? '<span class="pdx" data-tog="' + i + '">' + (open.has(t.uid) ? '▾' : '▸') + '</span>' : '<span class="pdx"></span>') +
           '<label><input type="checkbox" data-c="' + i + '"' + ch + cls + '><span class="pdc">' + esc(K.wbsNo[t.uid] || t.code || '') + '</span><span' + col + '>' + esc(t.name) + '</span>' + (s ? ' <span class="mut">(' + leafStat(i).join('/') + ')</span>' : '') + '</label></div>';
       }
       tree.innerHTML = out; tree.querySelectorAll('[data-ind]').forEach(c => c.indeterminate = true);
-      const nl = T.filter((t, i) => !isSum(i) && inc.has(t.uid)).length; el.querySelector('#pdCnt').textContent = '(' + nl + ' งาน)';
+      const nl = T.filter((t, i) => !isSum(i) && inc.has(t.uid) && pass(t)).length; el.querySelector('#pdCnt').textContent = '(' + nl + ' งาน)';
     }
     tree.onclick = e => { const tg = e.target.closest('[data-tog]'); if (tg) { const u = T[+tg.dataset.tog].uid; open.has(u) ? open.delete(u) : open.add(u); drawTree(); } };
     tree.onchange = e => { const c = e.target.closest('[data-c]'); if (!c) return; const i = +c.dataset.c; if (isSum(i)) { for (let j = i + 1; j < ends[i]; j++) if (!isSum(j)) c.checked ? inc.add(T[j].uid) : inc.delete(T[j].uid); } else c.checked ? inc.add(T[i].uid) : inc.delete(T[i].uid); drawTree(); later(60); };
@@ -341,7 +357,8 @@
     side.addEventListener('input', e => { if (e.target.closest('.pdtree')) return; later(e.target.tagName === 'INPUT' ? 350 : 60); });
     side.addEventListener('change', e => { if (e.target.closest('.pdtree') || e.target.type === 'file') return; later(60); });
     const fi = el.querySelector('#pLogo'); fi.onchange = () => { const f = fi.files[0]; if (!f) return; if (f.size > 600000) { toast('ไฟล์โลโก้ใหญ่เกิน 600 KB'); fi.value = ''; return; } const rd = new FileReader(); rd.onload = () => { newLogo = rd.result; later(10); }; rd.readAsDataURL(f); };
-    drawTree(); setTimeout(render, 30);
+    el.querySelector('.pdside').addEventListener('click', e => { const b = e.target.closest('[data-f],[data-s]'); if (!b) return; const o = b.dataset.f ? flt : show, k = b.dataset.f || b.dataset.s; o[k] = o[k] ? 0 : 1; drawChips(); drawTree(); later(30); });
+    drawChips(); drawTree(); setTimeout(render, 30);
     const ok = await new Promise(res => {
       const key = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(false); } };
       const fin = r => { document.removeEventListener('keydown', key, true); res(r); };
@@ -349,7 +366,7 @@
       el.querySelector('.pvhead').onclick = e => { const b = e.target.closest('[data-z]'); if (!b) return; if (b.dataset.z === '0') fitZ(); else { z = Math.max(.15, Math.min(3, z * (b.dataset.z === '1' ? 1.25 : .8))); zoomTxt(); } };
       el.querySelector('.pdq').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; const q = b.dataset.q;
         if (q === 'exp') { T.forEach((t, i) => isSum(i) && open.add(t.uid)); drawTree(); return; } if (q === 'col') { open.clear(); drawTree(); return; }
-        inc.clear(); T.forEach((t, i) => { if (isSum(i)) return; if (q === 'all' || (q === 'crit' && t._crit) || (q === 'open' && +t.pct < 100)) inc.add(t.uid); }); drawTree(); later(30); };
+        inc.clear(); if (q === 'all') { T.forEach((t, i) => { if (!isSum(i)) inc.add(t.uid); }); Object.keys(flt).forEach(k => flt[k] = 1); drawChips(); } drawTree(); later(30); };
       el.querySelector('.pvfoot').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === '1' && h) { clearTimeout(h); render(); } if (b.dataset.a === '1' && (!cur || cur.empty)) return toast('ยังไม่ได้เลือกงานที่จะพิมพ์'); fin(b.dataset.a === '1'); };
     });
     const v = cur && cur.v;
