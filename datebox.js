@@ -3,10 +3,18 @@
 // still holds the value as yyyy-mm-dd, so all existing code that reads .value or listens for change keeps working.
 (function () {
   const pad = n => String(n).padStart(2, '0');
-  const toTxt = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  // settings (ตั้งค่า): order dmy / mdy / ymd, year ce (ค.ศ.) / be (พ.ศ.)
+  const cfg = { order: 'dmy', era: 'ce' };
+  const ORD = { dmy: 'dmy', mdy: 'mdy', ymd: 'ymd' };
+  const ord = () => ORD[cfg.order] || 'dmy';
+  const LEN = () => ord().split('').map(c => c === 'y' ? 4 : 2);
+  const PH = () => ord().split('').map(c => c === 'd' ? 'วว' : c === 'm' ? 'ดด' : 'ปปปป').join('/');
+  const toTxt = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return ''; const v = { y: String(+m[1] + (cfg.era === 'be' ? 543 : 0)), m: m[2], d: m[3] }; return ord().split('').map(c => v[c]).join('/'); };
   function parse(txt) {
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(txt.trim()); if (!m) return null;
-    let d = +m[1], mo = +m[2], y = +m[3]; if (y > 2400) y -= 543; // พ.ศ. → ค.ศ.
+    const ps = txt.trim().split('/'); if (ps.length !== 3 || !ps.every(x => /^\d+$/.test(x))) return null;
+    const v = {}; ord().split('').forEach((c, i) => v[c] = +ps[i]);
+    if (String(ps[ord().indexOf('y')]).length !== 4) return null;
+    let d = v.d, mo = v.m, y = v.y; if (y > 2400) y -= 543; // พ.ศ. → ค.ศ. (typed either way)
     const dt = new Date(Date.UTC(y, mo - 1, d));
     if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
     return y + '-' + pad(mo) + '-' + pad(d);
@@ -15,14 +23,14 @@
   function wrap(inp) {
     if (inp.dataset.dbx) return inp.__dbx; inp.dataset.dbx = '1';
     const box = document.createElement('span'); box.className = 'dbx';
-    const tx = document.createElement('input'); tx.type = 'text'; tx.className = 'dbxt ' + (inp.className || ''); tx.placeholder = 'วว/ดด/ปปปป'; tx.inputMode = 'numeric'; tx.autocomplete = 'off';
+    const tx = document.createElement('input'); tx.type = 'text'; tx.className = 'dbxt ' + (inp.className || ''); tx.placeholder = PH(); tx.inputMode = 'numeric'; tx.autocomplete = 'off';
     if (inp.style.width) { box.style.width = inp.style.width; } if (inp.disabled) tx.disabled = true; if (inp.readOnly) tx.readOnly = true;
     if (inp.id) tx.setAttribute('aria-labelledby', inp.id);
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'dbxb'; btn.tabIndex = -1; btn.title = 'เลือกจากปฏิทิน';
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
     inp.parentNode.insertBefore(box, inp); box.appendChild(tx); box.appendChild(btn); box.appendChild(inp);
     inp.classList.add('dbxh'); inp.tabIndex = -1;
-    const sync = () => { if (document.activeElement !== tx) tx.value = toTxt(desc.get.call(inp)); };
+    const sync = inp.__dbxSync = () => { tx.placeholder = PH(); if (document.activeElement !== tx) tx.value = toTxt(desc.get.call(inp)); };
     Object.defineProperty(inp, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
     sync();
     let pending = false;
@@ -30,10 +38,11 @@
     tx.addEventListener('input', e => {
       e.stopPropagation();
       // keep only digits and put the slashes in for the user: 12122026 → 12/12/2026
-      const raw = tx.value, dg = raw.replace(/\D/g, '').slice(0, 8);
-      if (/^\d{1,2}\/\d{0,2}(\/\d{0,4})?$/.test(raw) && raw.length <= 10) { /* already formatted while typing */ }
-      else { let o = dg.slice(0, 2); if (dg.length > 2) o += '/' + dg.slice(2, 4); if (dg.length > 4) o += '/' + dg.slice(4); tx.value = o; }
-      if (/^\d{2}$/.test(tx.value) || /^\d{1,2}\/\d{2}$/.test(tx.value)) { if (e.inputType && e.inputType.startsWith('insert')) tx.value += '/'; }
+      const L = LEN(), raw = tx.value, parts = raw.split('/');
+      const ok = parts.length <= 3 && parts.every((x, i) => /^\d*$/.test(x) && x.length <= L[i]);
+      if (!ok) { const dg = raw.replace(/\D/g, '').slice(0, 8); let o = '', at = 0; for (let i = 0; i < 3 && at < dg.length; i++) { if (i) o += '/'; o += dg.slice(at, at + L[i]); at += L[i]; } tx.value = o; }
+      const ps = tx.value.split('/'), li = ps.length - 1;
+      if (li < 2 && ps[li].length === L[li] && e.inputType && e.inputType.startsWith('insert')) tx.value += '/';
       const iso = parse(tx.value);
       if (iso && iso !== desc.get.call(inp)) { desc.set.call(inp, iso); pending = true; inp.dataset.dirty = '1'; fire('input'); }
       if (!tx.value && desc.get.call(inp)) { desc.set.call(inp, ''); pending = true; inp.dataset.dirty = '1'; fire('input'); }
@@ -53,5 +62,6 @@
   const scan = root => { if (root.querySelectorAll) root.querySelectorAll('input[type=date]:not([data-dbx])').forEach(wrap); };
   const start = () => { scan(document); new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches && n.matches('input[type=date]')) wrap(n); else scan(n); } }).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
-  window.KPDate = { toTxt, parse, wrap };
+  const setCfg = c => { Object.assign(cfg, c || {}); document.querySelectorAll('input[data-dbx]').forEach(i => i.__dbxSync && i.__dbxSync()); };
+  window.KPDate = { toTxt, parse, wrap, setCfg, cfg };
 })();

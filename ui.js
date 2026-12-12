@@ -65,6 +65,7 @@
   const CONS = { ASAP: 'เร็วที่สุด (ASAP)', ALAP: 'ช้าที่สุด (ALAP)', SNET: 'เริ่มไม่ก่อน (SNET)', SNLT: 'เริ่มไม่หลัง (SNLT)', FNET: 'เสร็จไม่ก่อน (FNET)', FNLT: 'เสร็จไม่หลัง (FNLT)', MSO: 'ต้องเริ่มวันที่ (MSO)', MFO: 'ต้องเสร็จวันที่ (MFO)' };
   const LT = { FS: 'เสร็จ→เริ่ม (FS)', SS: 'เริ่ม→เริ่ม (SS)', FF: 'เสร็จ→เสร็จ (FF)', SF: 'เริ่ม→เสร็จ (SF)' };
   const F = n => KP.fmt(n, UI.dfmt);
+  if (window.KPDate) KPDate.setCfg({ order: UI.dinOrder || 'dmy', era: UI.dinEra || 'ce' });
   const FD = s => s ? F(KP.dn(s)) : '';
 
   // ---------- helpers ----------
@@ -1448,6 +1449,8 @@
     OV.innerHTML = '<div class="vh"><div><h2>ตั้งค่า</h2><p>การแสดงผลและการคำนวณ</p></div></div><div class="grid2"><div class="box"><h3>การแสดงผล</h3><div class="form" style="grid-template-columns:1fr 1fr">' +
       '<label>ธีม<select id="sTheme"><option value="dark"' + (UI.theme === 'dark' ? ' selected' : '') + '>มืด</option><option value="light"' + (UI.theme === 'light' ? ' selected' : '') + '>สว่าง</option></select></label>' +
       '<label>รูปแบบวันที่<select id="sFmt">' + [['th', '07-ธ.ค.-26 (ค.ศ.)'], ['th-be', '07-ธ.ค.-69 (พ.ศ.)'], ['en', '07-Dec-26'], ['iso', '2026-12-07']].map(([k, t]) => '<option value="' + k + '"' + (UI.dfmt === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+      '<label>ช่องกรอกวันที่ (ลำดับ)<select id="sDin">' + [['dmy', 'วัน/เดือน/ปี (15/09/2026)'], ['mdy', 'เดือน/วัน/ปี (09/15/2026)'], ['ymd', 'ปี/เดือน/วัน (2026/09/15)']].map(([k, t]) => '<option value="' + k + '"' + ((UI.dinOrder || 'dmy') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+      '<label>ปีในช่องกรอกวันที่<select id="sDinEra"><option value="ce">ค.ศ. (2026)</option><option value="be"' + (UI.dinEra === 'be' ? ' selected' : '') + '>พ.ศ. (2569)</option></select></label>' +
       '<label>บันทึก .xml (MS Project) คู่กับ .kenplan<select id="sDual"><option value="1">ทุกครั้งที่บันทึก</option><option value="0"' + (UI.dualXml === false ? ' selected' : '') + '>ไม่บันทึก</option></select></label>' +
       '<label>เลื่อนขึ้นลงแล้ว Gantt ตามไปที่แท่งงาน<select id="sFollow"><option value="1">ใช่</option><option value="0"' + (UI.followRows === false ? ' selected' : '') + '>ไม่</option></select></label>' +
       '<label>ความสูงแถว<select id="sRow"><option value="24">ปกติ</option><option value="30"' + (RH === 30 ? ' selected' : '') + '>กว้าง</option></select></label>' +
@@ -1464,6 +1467,8 @@
     $('#sRow').onchange = e => { UI.rowH = +e.target.value; saveUI(); toast('เปลี่ยนความสูงแถวแล้ว (มีผลเมื่อเปิดโปรแกรมใหม่)'); };
     $('#sTheme').onchange = e => { UI.theme = e.target.value; saveUI(); applyTheme(); };
     $('#sFmt').onchange = e => { UI.dfmt = e.target.value; saveUI(); renderAll(); };
+    $('#sDin').onchange = e => { UI.dinOrder = e.target.value; saveUI(); KPDate.setCfg({ order: UI.dinOrder }); toast('ช่องกรอกวันที่: ' + e.target.selectedOptions[0].textContent.split(' (')[0]); };
+    $('#sDinEra').onchange = e => { UI.dinEra = e.target.value; saveUI(); KPDate.setCfg({ era: UI.dinEra }); toast('ปีในช่องกรอกวันที่: ' + e.target.selectedOptions[0].textContent); };
     $('#sZoom').onchange = e => { UI.zoom = +e.target.value; saveUI(); };
     $('#sCrit').onchange = e => change(() => { P.settings.critThreshold = +e.target.value || 0; });
     $('#sDl').onchange = e => change(() => { P.deadline = e.target.value; });
