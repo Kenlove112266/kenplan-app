@@ -207,43 +207,29 @@
     return out.join('');
   }
 
-  let pendingLogo = null;
+  // ---- print / PDF designer: settings + WBS tree on the left, live pages on the right ----
   async function printDialog(direct) {
-    pendingLogo = null;
-    setTimeout(() => { const fi = $('#pLogo'); if (fi) fi.onchange = () => { const f = fi.files[0]; if (!f) return; if (f.size > 600000) { toast('ไฟล์โลโก้ใหญ่เกิน 600 KB'); fi.value = ''; return; } const rd = new FileReader(); rd.onload = () => { pendingLogo = rd.result; }; rd.readAsDataURL(f); }; }, 60);
-    const p = P(); const U = K.UI; const br = brand();
-    const v = await modal(direct ? 'พิมพ์ Gantt' : 'ส่งออก PDF (ตั้งหน้ากระดาษ)', '<div class="form" style="grid-template-columns:1fr 1fr">' +
-      '<label>ขนาดกระดาษ<select name="paper">' + Object.keys(PAPER).map(k => '<option' + ((U.pPaper || 'A3') === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>' +
-      '<label>แนวกระดาษ<select name="orient"><option value="l">แนวนอน</option><option value="p"' + (U.pOrient === 'p' ? ' selected' : '') + '>แนวตั้ง</option></select></label>' +
-      '<label>ช่วงเวลา<select name="range"><option value="all">ทั้งโครงการ</option><option value="dd">จาก Data Date − 2 สัปดาห์ ถึง +8 สัปดาห์</option></select></label>' +
-      '<label>พอดีกระดาษ (กว้าง)<select name="fit"><option value="1">1 หน้า</option><option value="2">2 หน้า</option><option value="3">3 หน้า</option><option value="0">ตามมาตราส่วนหน้าจอ</option></select></label>' +
-      '<label>แถวที่พิมพ์<select name="rows"><option value="view">ตามที่แสดง (ตัวกรอง/ยุบ)</option><option value="all">ทุกงาน</option></select></label>' +
-      '<label>ชื่องานบนแท่ง<select name="labels"><option value="1">แสดง</option><option value="0">ไม่แสดง</option></select></label>' +
-      '<label class="w2">หัวกระดาษ<input name="header" value="' + esc(U.pHeader || p.name) + '"></label>' +
-      '<label class="w2">ท้ายกระดาษ (ซ้าย)<input name="footer" value="' + esc(U.pFooter || 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today()) + '"></label>' +
-      '<label>หน้าปก<select name="cover"><option value="">ไม่มี</option><option value="exec"' + (U.pCover === 'exec' ? ' selected' : '') + '>สรุปผู้บริหาร (S-Curve, Milestone)</option></select></label>' +
-      '<label>ช่องลงนาม<select name="sign"><option value="">ไม่มี</option><option value="last"' + (U.pSign === 'last' ? ' selected' : '') + '>หน้าสุดท้าย</option><option value="all"' + (U.pSign === 'all' ? ' selected' : '') + '>ทุกหน้า</option></select></label>' +
-      '<label class="w2">บริษัท / หน่วยงาน<input name="company" value="' + esc(brand().company) + '"></label>' +
-      '<label>ผู้จัดทำ<input name="prep" value="' + esc(brand().prep) + '"></label><label>ผู้ตรวจสอบ<input name="chk" value="' + esc(brand().chk) + '"></label><label>ผู้อนุมัติ<input name="appr" value="' + esc(brand().appr) + '"></label>' +
-      '<label>โลโก้ (PNG/JPG)<input type="file" id="pLogo" accept="image/png,image/jpeg"></label>' + (brand().logo ? '<label>โลโก้ปัจจุบัน<div class="ro" style="display:flex;gap:8px;align-items:center"><img src="' + brand().logo + '" style="height:22px"><select name="logoKeep"><option value="1">ใช้</option><option value="0">ลบ</option></select></div></label>' : '') +
-      '<label>แสดงคำอธิบายสัญลักษณ์<select name="legend"><option value="1">แสดง</option><option value="0">ไม่แสดง</option></select></label>' +
-      '<label>คอลัมน์<div class="ro">' + printColumns().map(c => esc(c.t)).join(', ') + '</div></label></div><p class="mut">เลือกคอลัมน์ที่จะพิมพ์จากปุ่ม "เลือกคอลัมน์" ในแถบเครื่องมือ</p>', [{ t: 'ยกเลิก' }, { t: direct ? 'พิมพ์' : 'สร้าง PDF', v: 'form', pri: 1 }]);
-    if (!v) return;
-    Object.assign(U, { pPaper: v.paper, pOrient: v.orient, pHeader: v.header, pFooter: v.footer, pCover: v.cover, pSign: v.sign }); K.saveUI();
-    Object.assign(br, { company: v.company, prep: v.prep, chk: v.chk, appr: v.appr }); if (v.logoKeep === '0') br.logo = '';
-    if (pendingLogo) { br.logo = pendingLogo; pendingLogo = null; }
-    K.setDirty(true);
+    const p = P(); const U = K.UI; const br = brand(); const orig = Object.assign({}, br);
+    const T = p.tasks, N = T.length;
+    const ends = T.map((t, i) => KP.descEnd(p, i));
+    const isSum = i => ends[i] > i + 1;
+    const inc = new Set(T.filter((t, i) => !isSum(i)).map(t => t.uid));
+    const open = new Set(T.filter((t, i) => isSum(i) && t.level === 1).map(t => t.uid));
+    let incA = [];
+    const calcInc = () => { incA = new Array(N).fill(false); for (let i = N - 1; i >= 0; i--) { if (!isSum(i)) incA[i] = inc.has(T[i].uid); else for (let j = i + 1; j < ends[i]; j++) if (!isSum(j) && incA[j]) { incA[i] = true; break; } } };
+    const leafStat = i => { let a = 0, c = 0; for (let j = i + 1; j < ends[i]; j++) if (!isSum(j)) { a++; if (inc.has(T[j].uid)) c++; } return [c, a]; };
+    function build(v) {
     const [mw, mh] = PAPER[v.paper]; const land = v.orient === 'l';
     const pw = Math.round((land ? mw : mh) / 25.4 * 96), ph = Math.round((land ? mh : mw) / 25.4 * 96);
     const M = 26, headH = br.logo || br.company ? 52 : 40, signH = 70, footH = (v.legend === '1' ? 40 : 26) + (v.sign === 'all' ? signH : 0);
     const cw = pw - 2 * M, chh = ph - 2 * M - headH - footH;
     // rows
-    let rows;
-    if (v.rows === 'all') rows = p.tasks.map((t, i) => i); else rows = K.__rows();
+    let rows = (v.rows === 'all' ? p.tasks.map((t, i) => i) : K.__rows()).filter(i => i < 0 || incA[i]);
+    if (!rows.some(i => i >= 0)) return { html: '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;color:#94a3b8">ยังไม่ได้เลือกงานที่จะพิมพ์</div>', n: 0, pw, land, empty: 1 };
     const cols = printColumns(); const tw = cols.reduce((a, c) => a + c.w, 0) * 1.25;
     let d0, d1;
     if (v.range === 'dd') { const dd = KP.dn(p.dataDate); d0 = dd - 14; d1 = dd + 56; }
-    else { d0 = p._r.start - 3; d1 = p._r.finish + 10; for (const t of p.tasks) { const b = KP.dn(K.blOf(t).f); if (b != null && b + 4 > d1) d1 = b + 4; } }
+    else { d0 = Infinity; d1 = -Infinity; for (const i of rows) { const t = p.tasks[i]; if (i < 0 || !t) continue; d0 = Math.min(d0, t._es); d1 = Math.max(d1, t._ef); const b = KP.dn(K.blOf(t).f); if (b != null) d1 = Math.max(d1, b); } d0 -= 3; d1 += 10; }
     const fit = +v.fit;
     // scale content to fill the page: grow text/rows up to 1.8x when there is room; paginate when it would get smaller than 100%
     // standard print text: 12px (= 9 pt) on rows of 26px; content may grow to fill the page (max 1.3x) but never shrinks — extra rows/days go to new pages
@@ -253,13 +239,15 @@
     const avail0 = chh - hdr, pagesMin = Math.max(1, Math.ceil(rows.length / Math.floor(avail0 / 22)));
     const rh = Math.max(22, Math.min(26, Math.floor(avail0 / Math.ceil(rows.length / pagesMin))));
     let k = Math.min(1.3, chh / (hdr + rows.length * rh)); if (k < 1) k = 1;
-    const cwb = cw / k, chb = chh / k;
+    let cwb = cw / k, chb = chh / k;
     if (v.labels === '1' && fit) { const d1max = d1 + Math.ceil((d1 - d0) * .35); for (let it = 0; it < 4; it++) {
       const pxt = Math.max(1.6, (cwb * fit - twS) / (d1 - d0)); let need = d1;
       for (const i of rows) { const t = p.tasks[i]; if (i < 0 || !t) continue; need = Math.max(need, t._ef + 1 + (t.name.length * FS * .55 + 14) / pxt); }
       d1 = Math.min(d1max, Math.ceil(need));
     } }
     const days = d1 - d0;
+    // with few rows the content is enlarged; if that would push the timeline onto an extra page, enlarge less (never below 100%)
+    if (fit && k > 1) { const kMax = cw * fit / (twS + 1.6 * days); if (k > kMax) { k = Math.max(1, kMax); cwb = cw / k; chb = chh / k; } }
     let px = fit ? (cwb * fit - twS) / days : 14;
     let pagesH = fit || Math.ceil((twS + days * px) / cwb);
     if (px < 1.6) { px = 1.6; pagesH = Math.ceil((twS + days * px) / cwb); }   // never squash the timeline: continue on more pages
@@ -276,20 +264,104 @@
     const n = pages.length;
     const chip = (bg, t, st) => '<span style="display:inline-flex;align-items:center;gap:5px"><i style="display:inline-block;width:18px;height:8px;border-radius:3px;background:' + bg + (st || '') + '"></i>' + t + '</span>';
     const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9.5px;color:#334155">' + chip('#2563eb', 'งาน (สีตามหมวด)') + chip('#e11d48', 'วิกฤต') + chip('repeating-linear-gradient(45deg,#475569 0 3px,#94a3b8 3px 5px)', 'ส่วนที่เสร็จ') + chip('#f59e0b', 'Baseline', ';height:3px') + '<span style="color:#f59e0b">◆</span> Milestone <span style="color:#e11d48;font-weight:700">┆</span> Data Date</span>' : '';
-    $('#printArea').innerHTML = '<style>@page{size:' + v.paper + ' ' + (land ? 'landscape' : 'portrait') + ';margin:0}</style>' + pages.map((pg, k) => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + M + 'px;box-sizing:border-box;font-family:inherit;color:#1b2438;background:#fff">' +
+    let html = '<style>@page{size:' + v.paper + ' ' + (land ? 'landscape' : 'portrait') + ';margin:0}</style>' + pages.map((pg, k) => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + M + 'px;box-sizing:border-box;font-family:inherit;color:#1b2438;background:#fff">' +
       '<div style="height:' + headH + 'px;display:flex;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1e3a8a,#2563eb 60%,#7c3aed);color:#fff;border-radius:8px;padding:0 14px;margin-bottom:6px">' + (br.logo ? '<img src="' + br.logo + '" style="height:' + (headH - 10) + 'px;max-width:150px;object-fit:contain">' : '') + '<div style="flex:1;line-height:1.25">' + (br.company ? '<div style="font-size:10px;color:#c7d2fe">' + esc(br.company) + '</div>' : '') + '<b style="font-size:16px">' + esc(v.header) + '</b></div><span style="font-size:11px;color:#e0e7ff;text-align:right">เริ่ม <b>' + F(p._r.start) + '</b> · เสร็จ <b>' + F(p._r.finish) + '</b><br>ความก้าวหน้า <b style="font-size:14px;color:#fde68a">' + p._r.pct.toFixed(1) + '%</b></span></div>' +
       '<div style="height:' + chh + 'px;overflow:hidden">' + pg.svg + '</div>' +
       (v.sign === 'all' ? '<div style="height:' + signH + 'px">' + signBlock() + '</div>' : '') +
       '<div style="height:' + (footH - (v.sign === 'all' ? signH : 0) - 6) + 'px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #d9dfea;margin-top:6px;font-size:9.5px;color:#56627c"><span>' + esc(v.footer) + '</span>' + legend + '<span>หน้า ' + (k + 1 + (v.cover ? 1 : 0)) + ' / ' + (n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0)) + (pagesH > 1 ? ' (แถว ' + (pg.vi + 1) + ', ช่วงเวลา ' + (pg.hi + 1) + ')' : '') + '</span></div></div>').join('');
     const pageWrap = inner => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + (M + 8) + 'px;box-sizing:border-box;color:#1b2438;background:#fff"><div class="rep" style="max-width:none;padding:0;border-radius:0;zoom:' + Math.min(1.3, pw / 1150, (ph - 2 * M - 16) / 980).toFixed(3) + '">' + inner + '</div></div>';
-    if (v.cover) $('#printArea').insertAdjacentHTML('afterbegin', pageWrap(execHTML()));
-    if (v.sign === 'last') $('#printArea').insertAdjacentHTML('beforeend', pageWrap(brandHead('การรับรองแผนงาน') + '<p style="margin:30px 0 60px;font-size:13px">แผนงานฉบับนี้จัดทำ ณ Data Date ' + FD(p.dataDate) + ' ประกอบด้วย ' + leaves().length + ' งาน ระยะเวลา ' + F(p._r.start) + ' – ' + F(p._r.finish) + '</p>' + signBlock()));
-    const pagesHTML = $('#printArea').innerHTML;
-    const ok = await K.preview(direct ? 'ตัวอย่างก่อนพิมพ์' : 'ตัวอย่าง PDF', pagesHTML, { paper: true, zoom: pw, ok: direct ? 'พิมพ์' : 'บันทึก PDF', info: (n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0)) + ' หน้า · ' + v.paper + ' ' + (land ? 'แนวนอน' : 'แนวตั้ง') });
-    if (!ok) { $('#printArea').innerHTML = ''; return; }
+    if (v.cover) html = html.replace('</style>', '</style>' + pageWrap(execHTML()));
+    if (v.sign === 'last') html += (pageWrap(brandHead('การรับรองแผนงาน') + '<p style="margin:30px 0 60px;font-size:13px">แผนงานฉบับนี้จัดทำ ณ Data Date ' + FD(p.dataDate) + ' ประกอบด้วย ' + leaves().length + ' งาน ระยะเวลา ' + F(p._r.start) + ' – ' + F(p._r.finish) + '</p>' + signBlock()));
+    return { html, n: n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0), pw, land };
+    }
+    const sel = (n, opts, cur) => '<select name="' + n + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+    const form = '<div class="form" style="grid-template-columns:1fr 1fr">' +
+      '<label>ขนาดกระดาษ' + sel('paper', Object.keys(PAPER).map(k => [k, k]), U.pPaper || 'A3') + '</label>' +
+      '<label>แนวกระดาษ' + sel('orient', [['l', 'แนวนอน'], ['p', 'แนวตั้ง']], U.pOrient || 'l') + '</label>' +
+      '<label>ช่วงเวลา' + sel('range', [['all', 'ตามงานที่เลือก'], ['dd', 'Data Date −2 ถึง +8 สัปดาห์']], 'all') + '</label>' +
+      '<label>พอดีกระดาษ (กว้าง)' + sel('fit', [['1', '1 หน้า'], ['2', '2 หน้า'], ['3', '3 หน้า'], ['0', 'ตามมาตราส่วนหน้าจอ']], '1') + '</label>' +
+      '<label>แถวที่พิมพ์' + sel('rows', [['all', 'ทุกงาน'], ['view', 'ตามที่แสดง (ตัวกรอง/ยุบ)']], 'all') + '</label>' +
+      '<label>ชื่องานบนแท่ง' + sel('labels', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
+      '<label class="w2">หัวกระดาษ<input name="header" value="' + esc(U.pHeader || p.name) + '"></label>' +
+      '<label class="w2">ท้ายกระดาษ (ซ้าย)<input name="footer" value="' + esc(U.pFooter || 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today()) + '"></label>' +
+      '<label>หน้าปก' + sel('cover', [['', 'ไม่มี'], ['exec', 'สรุปผู้บริหาร']], U.pCover || '') + '</label>' +
+      '<label>ช่องลงนาม' + sel('sign', [['', 'ไม่มี'], ['last', 'หน้าสุดท้าย'], ['all', 'ทุกหน้า']], U.pSign || '') + '</label>' +
+      '<label>คำอธิบายสัญลักษณ์' + sel('legend', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
+      '<label>โลโก้ (PNG/JPG)<input type="file" id="pLogo" accept="image/png,image/jpeg"></label>' +
+      '<label class="w2">บริษัท / หน่วยงาน<input name="company" value="' + esc(br.company || '') + '"></label>' +
+      '<label>ผู้จัดทำ<input name="prep" value="' + esc(br.prep || '') + '"></label><label>ผู้ตรวจสอบ<input name="chk" value="' + esc(br.chk || '') + '"></label>' +
+      '<label>ผู้อนุมัติ<input name="appr" value="' + esc(br.appr || '') + '"></label>' +
+      (br.logo ? '<label>โลโก้ปัจจุบัน<div class="ro" style="display:flex;gap:8px;align-items:center"><img src="' + br.logo + '" style="height:20px">' + sel('logoKeep', [['1', 'ใช้'], ['0', 'ลบ']], '1') + '</div></label>' : '') +
+      '</div>';
+    let el = $('#pv'); if (!el) { el = document.createElement('div'); el.id = 'pv'; document.body.appendChild(el); }
+    el.innerHTML = '<div class="pvbox"><div class="pvhead"><div><h3>' + (direct ? 'พิมพ์ Gantt' : 'ส่งออก PDF') + '</h3><div class="mut" style="font-size:12.5px" id="pdInfo">กำลังสร้างตัวอย่าง…</div></div><span style="flex:1"></span>' +
+      '<span class="mut" id="pdBusy" style="font-size:12px"></span><button class="btn" data-z="-1">−</button><span id="pvz" class="mut" style="min-width:52px;text-align:center"></span><button class="btn" data-z="1">+</button><button class="btn" data-z="0">พอดีจอ</button></div>' +
+      '<div class="pd"><div class="pdside">' +
+      '<div class="pdsec"><div class="pdtt">เลือกงานที่จะพิมพ์ <span class="mut" id="pdCnt"></span></div>' +
+      '<div class="pdq"><button class="btn" data-q="all">ทั้งหมด</button><button class="btn" data-q="none">ไม่เลือก</button><button class="btn" data-q="crit">เฉพาะวิกฤต</button><button class="btn" data-q="open">ยังไม่เสร็จ</button><button class="btn" data-q="exp">ขยาย</button><button class="btn" data-q="col">ยุบ</button></div>' +
+      '<div class="pdtree" id="pdTree"></div></div><details open class="pdsec"><summary>ตั้งค่าหน้ากระดาษ</summary>' + form + '</details></div>' +
+      '<div class="pvbody paper pdview"><div class="pvin"></div></div></div>' +
+      '<div class="pvfoot"><span class="mut">ปรับค่าหรือติ๊กเลือกงานทางซ้าย ตัวอย่างทางขวาเปลี่ยนทันที</span><span style="flex:1"></span><button class="btn" data-a="0">ยกเลิก</button><button class="btn pri" data-a="1">' + (direct ? 'พิมพ์' : 'บันทึก PDF') + '</button></div></div>';
+    el.style.display = 'flex';
+    const inn = el.querySelector('.pvin'), view = el.querySelector('.pdview'), tree = el.querySelector('#pdTree');
+    let z = 0, cur = null, newLogo = null;
+    const vals = () => { const o = {}; el.querySelectorAll('.pdside [name]').forEach(i => o[i.name] = i.value); return o; };
+    const applyBrand = v => { Object.assign(br, { company: v.company, prep: v.prep, chk: v.chk, appr: v.appr, logo: newLogo || (v.logoKeep === '0' ? '' : orig.logo || '') }); };
+    const zoomTxt = () => { inn.style.zoom = z; el.querySelector('#pvz').textContent = Math.round(z * 100) + '%'; };
+    const fitZ = () => { if (cur) { z = Math.max(.15, Math.min(2, (view.clientWidth - 40) / cur.pw)); zoomTxt(); } };
+    function render() {
+      const v = vals(); applyBrand(v); calcInc();
+      const t0 = performance.now(); const st = view.scrollTop / Math.max(1, view.scrollHeight);
+      cur = build(v); cur.v = v;
+      inn.innerHTML = cur.html; if (!z) fitZ(); else zoomTxt(); view.scrollTop = st * view.scrollHeight;
+      const nl = T.filter((t, i) => !isSum(i) && incA[i]).length, al = T.filter((t, i) => !isSum(i)).length;
+      el.querySelector('#pdInfo').textContent = (cur.empty ? 'ยังไม่ได้เลือกงาน' : cur.n + ' หน้า') + ' · ' + v.paper + ' ' + (cur.land ? 'แนวนอน' : 'แนวตั้ง') + ' · ' + nl + '/' + al + ' งาน';
+      el.querySelector('#pdBusy').textContent = ''; render.ms = performance.now() - t0;
+    }
+    let h = 0; const later = (ms) => { el.querySelector('#pdBusy').textContent = 'กำลังอัปเดตตัวอย่าง…'; clearTimeout(h); h = setTimeout(render, ms == null ? 180 : ms); };
+    function drawTree() {
+      let out = '', skip = -1;
+      for (let i = 0; i < N; i++) {
+        if (i < skip) continue;
+        const t = T[i], s = isSum(i);
+        let ch = '', cls = '';
+        if (s) { const [c, a] = leafStat(i); ch = c && c === a ? ' checked' : ''; cls = c && c < a ? ' data-ind="1"' : ''; if (!open.has(t.uid)) skip = ends[i]; }
+        else ch = inc.has(t.uid) ? ' checked' : '';
+        const col = t._crit && !s ? ' style="color:#fb7185"' : '';
+        out += '<div class="pdr' + (s ? ' sum' : '') + '" style="padding-left:' + (6 + (t.level - 1) * 16) + 'px">' +
+          (s ? '<span class="pdx" data-tog="' + i + '">' + (open.has(t.uid) ? '▾' : '▸') + '</span>' : '<span class="pdx"></span>') +
+          '<label><input type="checkbox" data-c="' + i + '"' + ch + cls + '><span class="pdc">' + esc(K.wbsNo[t.uid] || t.code || '') + '</span><span' + col + '>' + esc(t.name) + '</span>' + (s ? ' <span class="mut">(' + leafStat(i).join('/') + ')</span>' : '') + '</label></div>';
+      }
+      tree.innerHTML = out; tree.querySelectorAll('[data-ind]').forEach(c => c.indeterminate = true);
+      const nl = T.filter((t, i) => !isSum(i) && inc.has(t.uid)).length; el.querySelector('#pdCnt').textContent = '(' + nl + ' งาน)';
+    }
+    tree.onclick = e => { const tg = e.target.closest('[data-tog]'); if (tg) { const u = T[+tg.dataset.tog].uid; open.has(u) ? open.delete(u) : open.add(u); drawTree(); } };
+    tree.onchange = e => { const c = e.target.closest('[data-c]'); if (!c) return; const i = +c.dataset.c; if (isSum(i)) { for (let j = i + 1; j < ends[i]; j++) if (!isSum(j)) c.checked ? inc.add(T[j].uid) : inc.delete(T[j].uid); } else c.checked ? inc.add(T[i].uid) : inc.delete(T[i].uid); drawTree(); later(60); };
+    const side = el.querySelector('.pdside');
+    side.addEventListener('input', e => { if (e.target.closest('.pdtree')) return; later(e.target.tagName === 'INPUT' ? 350 : 60); });
+    side.addEventListener('change', e => { if (e.target.closest('.pdtree') || e.target.type === 'file') return; later(60); });
+    const fi = el.querySelector('#pLogo'); fi.onchange = () => { const f = fi.files[0]; if (!f) return; if (f.size > 600000) { toast('ไฟล์โลโก้ใหญ่เกิน 600 KB'); fi.value = ''; return; } const rd = new FileReader(); rd.onload = () => { newLogo = rd.result; later(10); }; rd.readAsDataURL(f); };
+    drawTree(); setTimeout(render, 30);
+    const ok = await new Promise(res => {
+      const key = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(false); } };
+      const fin = r => { document.removeEventListener('keydown', key, true); res(r); };
+      document.addEventListener('keydown', key, true);
+      el.querySelector('.pvhead').onclick = e => { const b = e.target.closest('[data-z]'); if (!b) return; if (b.dataset.z === '0') fitZ(); else { z = Math.max(.15, Math.min(3, z * (b.dataset.z === '1' ? 1.25 : .8))); zoomTxt(); } };
+      el.querySelector('.pdq').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; const q = b.dataset.q;
+        if (q === 'exp') { T.forEach((t, i) => isSum(i) && open.add(t.uid)); drawTree(); return; } if (q === 'col') { open.clear(); drawTree(); return; }
+        inc.clear(); T.forEach((t, i) => { if (isSum(i)) return; if (q === 'all' || (q === 'crit' && t._crit) || (q === 'open' && +t.pct < 100)) inc.add(t.uid); }); drawTree(); later(30); };
+      el.querySelector('.pvfoot').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === '1' && h) { clearTimeout(h); render(); } if (b.dataset.a === '1' && (!cur || cur.empty)) return toast('ยังไม่ได้เลือกงานที่จะพิมพ์'); fin(b.dataset.a === '1'); };
+    });
+    const v = cur && cur.v;
+    el.style.display = 'none'; el.innerHTML = '';
+    if (!ok || !v) { Object.keys(br).forEach(k => delete br[k]); Object.assign(br, orig); return; }
+    Object.assign(U, { pPaper: v.paper, pOrient: v.orient, pHeader: v.header, pFooter: v.footer, pCover: v.cover, pSign: v.sign }); K.saveUI();
+    K.setDirty(true);
+    $('#printArea').innerHTML = cur.html;
+    const n = cur.n;
     document.body.classList.add('printing');
     await new Promise(r => setTimeout(r, 120));
-    const opt = { pageSize: v.paper, landscape: land };
+    const opt = { pageSize: v.paper, landscape: cur.land };
     try { if (direct) await K.api.print(opt); else { const r = await K.api.pdf((p.name || 'plan').replace(/[\\/:*?"<>|]/g, '') + '.pdf', opt); if (r) toast('ส่งออก PDF ' + n + ' หน้าแล้ว'); } }
     finally { document.body.classList.remove('printing'); $('#printArea').innerHTML = ''; }
   }

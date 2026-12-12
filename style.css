@@ -263,3 +263,22 @@ table.dt input,table.dt select{height:27px;padding:2px 6px;width:100%}
 .xl{border-collapse:collapse;font:12px Calibri,'Segoe UI',sans-serif;background:#fff;color:#111}
 .xl td{border:1px solid #d4d4d4;padding:2px 5px;white-space:nowrap;height:20px;max-width:340px;overflow:hidden;text-overflow:ellipsis}
 .xl .rh{background:#f3f3f3;color:#666;text-align:center;min-width:34px}
+
+/* print designer */
+#pv .pd{flex:1;display:flex;min-height:0}
+#pv .pdside{width:430px;flex:none;overflow:auto;border-right:1px solid var(--line);padding:12px 14px;background:var(--panel)}
+#pv .pdview{flex:1;min-width:0}
+#pv .pdsec{margin-bottom:12px}
+#pv .pdsec>summary,#pv .pdtt{font-weight:700;font-size:14px;margin:4px 0 10px;cursor:pointer;color:var(--txt,#e6ebf5)}
+#pv .pdside .form{gap:8px 10px}
+#pv .pdside .form label{font-size:12px}
+#pv .pdq{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#pv .pdq .btn{padding:4px 10px;font-size:12px}
+#pv .pdtree{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg2);padding:4px 0;font-size:13px}
+#pv .pdr{display:flex;align-items:center;gap:2px;min-height:26px;padding-right:8px}
+#pv .pdr:hover{background:rgba(59,130,246,.12)}
+#pv .pdr.sum{font-weight:700}
+#pv .pdr label{display:flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;margin:0}
+#pv .pdr input{margin:0;accent-color:#3b82f6;width:15px;height:15px;flex:none}
+#pv .pdx{width:16px;flex:none;text-align:center;cursor:pointer;color:#93a4c3}
+#pv .pdc{color:#7f8ba3;font-size:11.5px;min-width:34px}
