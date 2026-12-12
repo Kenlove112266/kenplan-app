@@ -77,6 +77,28 @@
       const f = $('#mBody').querySelector('input,select'); if (f) setTimeout(() => f.focus(), 30);
     });
   }
+  // ---- universal preview before saving/exporting/uploading ----
+  function preview(title, content, opt) {
+    opt = opt || {};
+    return new Promise(res => {
+      let el = $('#pv'); if (!el) { el = document.createElement('div'); el.id = 'pv'; document.body.appendChild(el); }
+      el.innerHTML = '<div class="pvbox"><div class="pvhead"><div><h3>' + esc(title) + '</h3>' + (opt.info ? '<div class="mut" style="font-size:12.5px">' + opt.info + '</div>' : '') + '</div><span style="flex:1"></span>' +
+        (opt.zoom ? '<button class="btn" data-z="-1">−</button><span id="pvz" class="mut" style="min-width:52px;text-align:center"></span><button class="btn" data-z="1">+</button><button class="btn" data-z="0">พอดีจอ</button>' : '') +
+        '</div><div class="pvbody' + (opt.paper ? ' paper' : '') + '"><div class="pvin"></div></div><div class="pvfoot"><span class="mut">ตรวจตัวอย่างให้เรียบร้อยก่อนกดยืนยัน</span><span style="flex:1"></span><button class="btn" data-a="0">ยกเลิก</button><button class="btn pri" data-a="1">' + esc(opt.ok || 'ยืนยัน') + '</button></div></div>';
+      const inn = el.querySelector('.pvin');
+      if (typeof content === 'string') inn.innerHTML = content; else inn.appendChild(content);
+      el.style.display = 'flex';
+      let z = 1; const body = el.querySelector('.pvbody');
+      const fit = () => { if (!opt.zoom) return; const w = opt.zoom; z = Math.max(.15, Math.min(2, (body.clientWidth - 48) / w)); apply(); };
+      const apply = () => { inn.style.zoom = z; const t = el.querySelector('#pvz'); if (t) t.textContent = Math.round(z * 100) + '%'; };
+      setTimeout(fit, 0);
+      const done = v => { el.style.display = 'none'; el.innerHTML = ''; document.removeEventListener('keydown', key, true); res(v); };
+      const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+      document.addEventListener('keydown', key, true);
+      el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a != null) done(b.dataset.a === '1'); if (b.dataset.z != null) { if (b.dataset.z === '0') fit(); else { z = Math.max(.15, Math.min(3, z * (b.dataset.z === '1' ? 1.25 : .8))); apply(); } } };
+    });
+  }
+  const tableHTML = (rows, max) => '<table class="pvt">' + rows.slice(0, max || 200).map((r, i) => '<tr>' + r.map(c => (i ? '<td>' : '<th>') + esc(c) + (i ? '</td>' : '</th>')).join('') + '</tr>').join('') + '</table>' + (rows.length > (max || 200) ? '<p class="mut">… แสดง ' + (max || 200) + ' จาก ' + rows.length + ' แถว</p>' : '');
   const confirmBox = (t, m) => modal(t, '<p>' + m + '</p>', [{ t: 'ยกเลิก', v: false }, { t: 'ตกลง', v: true, pri: 1 }]);
   const byUid = uid => P.tasks.find(t => t.uid === uid);
   const idxOf = uid => P.tasks.findIndex(t => t.uid === uid);
@@ -1097,8 +1119,17 @@
     }
     return r;
   }
-  async function exportXML() { const r = await api.save({ text: KPIO.toMSPDI(P), defaultName: safeName(P.name) + '.xml', kind: 'xml' }); if (r) modal('ส่งออกสำเร็จ', '<p>บันทึก <b>' + esc(r.name) + '</b> แล้ว</p><p>เปิดใน Microsoft Project: ไฟล์ → เปิด → เลือกชนิดไฟล์ "XML Format (*.xml)" แล้วเลือกไฟล์นี้ จากนั้นบันทึกเป็น .mpp ได้ทันที</p><p>Primavera P6: File → Import → Microsoft Project (XML)</p>'); }
-  async function exportCSV() { const r = await api.save({ text: KPIO.toCSV(P), defaultName: safeName(P.name) + '.csv', kind: 'csv' }); if (r) toast('ส่งออก CSV แล้ว: ' + r.name); }
+  async function exportXML() {
+    const xml = KPIO.toMSPDI(P); let Q; try { Q = KPIO.fromMSPDI(xml); KP.schedule(Q); } catch (e) { Q = null; }
+    const rowsX = [['#', 'รหัส/WBS', 'ชื่องาน', 'ระยะ (วัน)', 'เริ่ม', 'เสร็จ', 'งานก่อนหน้า', '%']].concat(Q ? Q.tasks.map((t, i) => [i + 1, t.code || '', '  '.repeat(t.level - 1) + t.name, t._d, F(t._es), F(t._ef), KP.predText(Q, t), Math.round(+t.pct || 0) + '%']) : []);
+    const ok = await preview('ตัวอย่างไฟล์ Microsoft Project XML', '<div class="pvcards">' + [['งาน', Q ? Q.tasks.length : '-'], ['ทรัพยากร', Q ? Q.resources.length : '-'], ['ปฏิทิน', Q ? 1 + Q.calendars.length : '-'], ['เริ่ม', Q ? F(Q._r.start) : '-'], ['เสร็จ', Q ? F(Q._r.finish) : '-'], ['ขนาดไฟล์', Math.round(xml.length / 1024) + ' KB']].map(([k, v]) => '<div><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div><p class="mut">ตารางด้านล่างคือข้อมูลที่ MS Project จะเห็นเมื่อเปิดไฟล์นี้ (อ่านกลับจากไฟล์จริง)</p>' + tableHTML(rowsX, 300) + '<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">ดูโค้ด XML</summary><pre class="pvpre">' + esc(xml.slice(0, 12000)) + (xml.length > 12000 ? '\n…' : '') + '</pre></details>', { ok: 'บันทึกไฟล์ XML', info: (Q ? Q.tasks.length : 0) + ' งาน · เปิดได้ใน MS Project และ Primavera P6' });
+    if (!ok) return;
+    const r = await api.save({ text: KPIO.toMSPDI(P), defaultName: safeName(P.name) + '.xml', kind: 'xml' }); if (r) modal('ส่งออกสำเร็จ', '<p>บันทึก <b>' + esc(r.name) + '</b> แล้ว</p><p>เปิดใน Microsoft Project: ไฟล์ → เปิด → เลือกชนิดไฟล์ "XML Format (*.xml)" แล้วเลือกไฟล์นี้ จากนั้นบันทึกเป็น .mpp ได้ทันที</p><p>Primavera P6: File → Import → Microsoft Project (XML)</p>'); }
+  async function exportCSV() {
+    const csv = KPIO.toCSV(P);
+    const rowsC = window.KPV && KPV.parseTSV ? KPV.parseTSV(csv.replace(/^\uFEFF/, '')) : [];
+    if (!(await preview('ตัวอย่างไฟล์ CSV', tableHTML(rowsC, 200), { ok: 'บันทึกไฟล์ CSV', info: (rowsC.length - 1) + ' แถว · ' + (rowsC[0] || []).length + ' คอลัมน์ · เปิดด้วย Excel ได้ (ภาษาไทยไม่เพี้ยน)' }))) return;
+    const r = await api.save({ text: csv, defaultName: safeName(P.name) + '.csv', kind: 'csv' }); if (r) toast('ส่งออก CSV แล้ว: ' + r.name); }
   async function exportPDF() { if (window.KPV && KPV.printDialog) return KPV.printDialog(false); const r = await api.pdf(safeName(P.name) + '.pdf'); if (r) toast('ส่งออก PDF แล้ว'); }
   const printGantt = () => window.KPV && KPV.printDialog(true);
   const exportXLSX = () => window.KPV && KPV.exportExcel();
@@ -1522,7 +1553,7 @@
   api.onOpenFile(async o => { if (await guardDirty()) openObj(o); });
 
   const EXT = {};
-  window.KPI = { get P() { return P; }, set P(v) { P = v; }, EXT, OV, UI, saveUI, change, renderAll, go, modal, confirmBox, toast, esc, num, F, FD, ic, budget, resCost, selectTask, gotoDate, blOf, fieldVal, calName, recalc, selected, setDirty, api, get C() { return C; }, get wbsNo() { return wbsNo; }, card, drawCurve, rr, guardDirty, loadProject, exportPNG, get view() { return view; }, get filePath() { return filePath; }, __rows: () => rows };
+  window.KPI = { get P() { return P; }, set P(v) { P = v; }, EXT, OV, UI, saveUI, change, renderAll, go, modal, confirmBox, toast, esc, num, F, FD, ic, budget, resCost, selectTask, gotoDate, blOf, fieldVal, calName, recalc, selected, setDirty, api, get C() { return C; }, get wbsNo() { return wbsNo; }, card, drawCurve, rr, guardDirty, loadProject, exportPNG, get view() { return view; }, preview, tableHTML, get filePath() { return filePath; }, __rows: () => rows };
   window.__kp = { get P() { return P; }, cmd, addTask, indent, linkSel, unlinkSel, undo, redo, selectTask, go, setField, exportXML, openObj, get rows() { return rows; } };
   // ---------- start ----------
   (async function start() {

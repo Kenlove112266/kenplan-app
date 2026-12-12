@@ -244,3 +244,22 @@ table.dt input,table.dt select{height:27px;padding:2px 6px;width:100%}
 #pres .ps-t{width:100%;border-collapse:collapse;font-size:21px}#pres .ps-t th{text-align:left;color:#9fb0d0;font-weight:500;padding:10px 12px;border-bottom:2px solid #2a3756}#pres .ps-t td{padding:11px 12px;border-bottom:1px solid #1d2947}
 #pres .ps-bar{display:flex;align-items:center;gap:14px;padding:12px 30px;color:#7d89a6;font-size:15px}
 #pres .ps-bar button{color:#fff;font-size:22px;width:44px;height:40px;border-radius:10px;background:rgba(255,255,255,.08)}#pres .ps-bar button:hover{background:rgba(255,255,255,.16)}
+
+#pv{position:fixed;inset:0;z-index:150;background:rgba(5,10,20,.6);display:none;align-items:center;justify-content:center}
+#pv .pvbox{width:94vw;height:90vh;background:var(--panel);border:1px solid var(--line2);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#pv .pvhead{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}
+#pv .pvhead h3{margin:0;font-size:17px}
+#pv .pvbody{flex:1;overflow:auto;padding:18px}
+#pv .pvbody.paper{background:#5b6475}
+#pv .pvbody.paper .pp{margin:0 auto 18px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#pv .pvfoot{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.pvt{border-collapse:collapse;font-size:12.5px;background:var(--bg2)}
+.pvt th,.pvt td{border:1px solid var(--line);padding:4px 8px;white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.pvt th{background:var(--panel2);position:sticky;top:-18px;color:var(--ink2);font-weight:600}
+.pvcards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.pvcards div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;display:flex;flex-direction:column;min-width:110px}
+.pvcards span{color:var(--ink2);font-size:12px}.pvcards b{font-size:18px}
+.pvpre{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px Consolas,monospace;white-space:pre-wrap;max-height:360px;overflow:auto;user-select:text}
+.xl{border-collapse:collapse;font:12px Calibri,'Segoe UI',sans-serif;background:#fff;color:#111}
+.xl td{border:1px solid #d4d4d4;padding:2px 5px;white-space:nowrap;height:20px;max-width:340px;overflow:hidden;text-overflow:ellipsis}
+.xl .rh{background:#f3f3f3;color:#666;text-align:center;min-width:34px}

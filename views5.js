@@ -42,9 +42,15 @@
   async function publish(silent) {
     if (!K.api.webPublish) return toast('ฟีเจอร์นี้ใช้ได้ในโปรแกรมที่ติดตั้งเท่านั้น');
     if (busy) return; busy = true;
-    if (!silent) toast('กำลังอัปโหลดขึ้น GitHub...', 8000);
+    const files = webFiles();
+    if (!silent) {
+      const fr = document.createElement('iframe'); fr.setAttribute('sandbox', ''); fr.srcdoc = files.find(f => f.path === 'index.html').content; fr.style.cssText = 'width:100%;height:calc(90vh - 150px);border:0;border-radius:8px;background:#f3f5fa';
+      const ok = await K.preview('ตัวอย่างหน้าเว็บก่อนอัปโหลด', fr, { ok: 'อัปโหลดขึ้นเว็บ', info: 'หน้านี้คือสิ่งที่ทีมจะเห็นเมื่อเปิดลิงก์ (ฟอนต์บนเว็บจริงจะสวยกว่านี้เล็กน้อย)' });
+      if (!ok) { busy = false; return; }
+      toast('กำลังอัปโหลดขึ้น GitHub...', 8000);
+    }
     try {
-      const r = await K.api.webPublish(webFiles());
+      const r = await K.api.webPublish(files);
       if (r.error) { if (silent) toast('เผยแพร่เว็บไม่สำเร็จ: ' + r.error, 5000); else modal('เผยแพร่ไม่สำเร็จ', '<p>' + esc(r.error) + '</p>'); return; }
       if (silent) toast('อัปเดตหน้าเว็บแล้ว (ประมาณ 1 นาทีจึงเห็นผล)', 3500);
       else modal('เผยแพร่สำเร็จ', '<p>อัปโหลดแผนขึ้นเว็บแล้ว หน้าเว็บจะอัปเดตภายในประมาณ 1 นาที</p><p style="font-size:16px"><a href="' + esc(r.url) + '" target="_blank">' + esc(r.url) + '</a></p><p class="mut">ส่งลิงก์นี้ให้ทีม · เปิดได้จากมือถือ · กด F5 ในเบราว์เซอร์เพื่อดูข้อมูลล่าสุด</p>');

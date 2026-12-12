@@ -55,6 +55,7 @@
     const xmap = []; const used = { TEXT: 1, NUMBER: 0, FLAG: 0, DATE: 0 }; const lim = { TEXT: 30, NUMBER: 20, FLAG: 20, DATE: 10 };
     const take = (kind) => (used[kind] < lim[kind] ? kind + (++used[kind]) : null);
     xmap.push({ fld: 'TEXT1', alias: 'ผู้รับผิดชอบ', get: t => t.owner });
+    xmap.push({ fld: take('TEXT'), alias: 'รหัสงาน', get: t => t.code });
     for (const c of (p.codes || [])) { const f = take('TEXT'); if (f) xmap.push({ fld: f, alias: 'รหัส: ' + c.name, get: t => (t.codes || {})[c.id] || '' }); }
     for (const fd of (p.fields || [])) {
       const kind = fd.type === 'number' ? 'NUMBER' : fd.type === 'flag' ? 'FLAG' : fd.type === 'date' ? 'DATE' : 'TEXT';
@@ -174,6 +175,7 @@
       const fid = txt(x, 'FieldID'), fld = FID_REV[fid]; if (!fld) continue;
       const alias = txt(x, 'Alias');
       if (fld === 'TEXT1' && (!alias || alias === 'ผู้รับผิดชอบ')) { xdef[fid] = { owner: 1 }; continue; }
+      if (/^(รหัสงาน|activity id|task code)$/i.test(alias)) { xdef[fid] = { code: 1, isTaskCode: 1 }; continue; }
       if (/^รหัส: /.test(alias)) { const c = { id: 'k' + (p.codes.length + 1), name: alias.replace(/^รหัส:\s*/, ''), values: [] }; p.codes.push(c); xdef[fid] = { code: c }; continue; }
       const type = /^NUMBER/.test(fld) ? 'number' : /^FLAG/.test(fld) ? 'flag' : /^DATE/.test(fld) ? 'date' : 'text';
       const fd = { key: 'f' + (p.fields.length + 1), name: alias || fld, type }; p.fields.push(fd); xdef[fid] = { field: fd };
@@ -204,6 +206,7 @@
         if (!d && fid === '188743731') d = { owner: 1 };
         if (!d) continue;
         if (d.owner) task.owner = v;
+        else if (d.isTaskCode) { if (v) task.code = v; }
         else if (d.code) { task.codes[d.code.id] = v; if (v && !d.code.values.some(z => z.v === v)) d.code.values.push({ v, desc: '', color: '' }); }
         else if (d.field) task.cf[d.field.key] = d.field.type === 'number' ? (+v || 0) : d.field.type === 'flag' ? (v === '1' || v === 'true') : d.field.type === 'date' ? v.slice(0, 10) : v;
       }

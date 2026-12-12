@@ -256,6 +256,9 @@
     const pageWrap = inner => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + (M + 8) + 'px;box-sizing:border-box;color:#1b2438;background:#fff"><div class="rep" style="max-width:none;padding:0;border-radius:0;zoom:' + Math.min(1.3, pw / 1150, (ph - 2 * M - 16) / 980).toFixed(3) + '">' + inner + '</div></div>';
     if (v.cover) $('#printArea').insertAdjacentHTML('afterbegin', pageWrap(execHTML()));
     if (v.sign === 'last') $('#printArea').insertAdjacentHTML('beforeend', pageWrap(brandHead('การรับรองแผนงาน') + '<p style="margin:30px 0 60px;font-size:13px">แผนงานฉบับนี้จัดทำ ณ Data Date ' + FD(p.dataDate) + ' ประกอบด้วย ' + leaves().length + ' งาน ระยะเวลา ' + F(p._r.start) + ' – ' + F(p._r.finish) + '</p>' + signBlock()));
+    const pagesHTML = $('#printArea').innerHTML;
+    const ok = await K.preview(direct ? 'ตัวอย่างก่อนพิมพ์' : 'ตัวอย่าง PDF', pagesHTML, { paper: true, zoom: pw, ok: direct ? 'พิมพ์' : 'บันทึก PDF', info: (n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0)) + ' หน้า · ' + v.paper + ' ' + (land ? 'แนวนอน' : 'แนวตั้ง') });
+    if (!ok) { $('#printArea').innerHTML = ''; return; }
     document.body.classList.add('printing');
     await new Promise(r => setTimeout(r, 120));
     const opt = { pageSize: v.paper, landscape: land };
@@ -267,11 +270,37 @@
     const d0 = p._r.start - 3, d1 = p._r.finish + 10; let px = K.UI.zoom <= 1 ? 8 : 4;
     const tw = cols.reduce((a, c) => a + c.w, 0); if ((tw + (d1 - d0) * px) * rows.length * 20 * 9 > 2.4e8) px = 2;
     const can = renderBlock({ rows, r0: 0, r1: rows.length, d0, d1, px, cols, showTable: true, rh: 20, labels: true, scale: 3 });
-    const r = await K.api.save({ text: can.toDataURL('image/png'), defaultName: (p.name || 'plan').replace(/[\\/:*?"<>|]/g, '') + '.png', kind: 'png' });
+    const url = can.toDataURL('image/png');
+    if (!(await K.preview('ตัวอย่างภาพ Gantt (PNG)', '<img src="' + url + '" style="display:block;background:#fff">', { zoom: can.width, ok: 'บันทึกภาพ', info: can.width + ' × ' + can.height + ' พิกเซล' }))) return;
+    const r = await K.api.save({ text: url, defaultName: (p.name || 'plan').replace(/[\\/:*?"<>|]/g, '') + '.png', kind: 'png' });
     if (r) toast('ส่งออกภาพแล้ว: ' + r.name);
   }
 
   // ================= Excel export =================
+  function xlPreview(wb) {
+    const argb = c => c && c.argb ? '#' + c.argb.slice(2) : '';
+    return wb.worksheets.map(ws => {
+      const nc = Math.min(ws.columnCount, 70), nr = Math.min(ws.rowCount, 150);
+      let h = '<h4 style="margin:14px 0 6px">ชีต: ' + esc(ws.name) + '</h4><div style="overflow:auto;max-height:62vh;border:1px solid var(--line)"><table class="xl"><tr><td class="rh"></td>';
+      for (let c = 1; c <= nc; c++) { let n = '', x = c; while (x > 0) { n = String.fromCharCode(65 + (x - 1) % 26) + n; x = Math.floor((x - 1) / 26); } h += '<td class="rh" style="min-width:' + Math.round((ws.getColumn(c).width || 9) * 7) + 'px">' + n + '</td>'; }
+      h += '</tr>';
+      for (let r = 1; r <= nr; r++) {
+        const row = ws.getRow(r); h += '<tr' + (row.height ? ' style="height:' + Math.round(row.height * 1.33) + 'px"' : '') + '><td class="rh">' + r + '</td>';
+        for (let c = 1; c <= nc; c++) {
+          const cell = row.getCell(c); let v = cell.value;
+          if (cell.isMerged && cell.master && cell.master.address !== cell.address) { h += '<td style="border-left-color:transparent"></td>'; continue; }
+          if (v instanceof Date) v = F(Math.round(v.getTime() / 86400000)); else if (typeof v === 'number' && /%/.test(cell.numFmt || '')) v = Math.round(v * 100) + '%'; else if (typeof v === 'number' && /#,##0/.test(cell.numFmt || '')) v = num(v); else if (v && typeof v === 'object') v = v.text || v.result || '';
+          const st = []; const bg = cell.fill && cell.fill.fgColor ? argb(cell.fill.fgColor) : ''; if (bg) st.push('background:' + bg);
+          if (cell.font) { if (cell.font.bold) st.push('font-weight:700'); if (cell.font.color) st.push('color:' + argb(cell.font.color)); if (cell.font.size) st.push('font-size:' + cell.font.size + 'px'); }
+          if (cell.alignment && cell.alignment.indent) st.push('padding-left:' + (5 + cell.alignment.indent * 12) + 'px');
+          if (cell.alignment && cell.alignment.textRotation) { st.push('writing-mode:vertical-rl;transform:rotate(180deg);height:46px'); }
+          h += '<td' + (st.length ? ' style="' + st.join(';') + '"' : '') + '>' + esc(v == null ? '' : v) + '</td>';
+        }
+        h += '</tr>';
+      }
+      return h + '</table></div>' + (ws.rowCount > nr ? '<p class="mut">… แสดง ' + nr + ' จาก ' + ws.rowCount + ' แถว</p>' : '');
+    }).join('');
+  }
   async function exportExcel() {
     if (!window.ExcelJS) return toast('ไม่พบไลบรารี Excel');
     const p = P(); const wb = new ExcelJS.Workbook(); wb.creator = 'KenPlan'; wb.created = new Date();
@@ -318,6 +347,7 @@
     const wsu = wb.addWorksheet('สรุป'); wsu.columns = [{ width: 28 }, { width: 22 }];
     [['โครงการ', p.name], ['เริ่ม', toDate(p._r.start)], ['เสร็จ (คาดการณ์)', toDate(p._r.finish)], ['Data Date', toDate(KP.dn(p.dataDate))], ['ความก้าวหน้า', p._r.pct / 100], ['จำนวนงาน', leaves().length], ['งานวิกฤต', p._r.critCount], ['Float ติดลบ', p._r.negFloat], ['งบประมาณรวม (BAC)', leaves().reduce((s, t) => s + K.budget(t), 0)]].forEach(r => { const row = wsu.addRow(r); row.getCell(1).font = { bold: true }; if (r[1] instanceof Date) row.getCell(2).numFmt = 'dd-mmm-yy'; });
     wsu.getCell('B5').numFmt = '0.0%'; wsu.getCell('B9').numFmt = '#,##0';
+    if (!(await K.preview('ตัวอย่างไฟล์ Excel', xlPreview(wb), { ok: 'บันทึกไฟล์ Excel', info: wb.worksheets.length + ' ชีต: ' + wb.worksheets.map(w => w.name).join(', ') }))) return;
     const buf = await wb.xlsx.writeBuffer();
     let bin = ''; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     const r = await K.api.save({ text: 'data:;base64,' + btoa(bin), defaultName: (p.name || 'plan').replace(/[\\/:*?"<>|]/g, '') + '.xlsx', kind: 'xlsx' });
@@ -357,6 +387,8 @@
     if ($('#rpW')) $('#rpW').onchange = e => { repWeeks = +e.target.value; K.EXT.rep(); };
     const out = async direct => {
       $('#printArea').innerHTML = '<style>@page{size:A4 portrait;margin:12mm}</style><div class="rep" style="max-width:none;padding:0;border-radius:0">' + reportHTML(repSel) + '</div>';
+      const pv = '<div class="pp" style="width:794px;min-height:1123px;padding:45px;background:#fff;color:#1b2438"><div class="rep" style="max-width:none;padding:0;border-radius:0">' + reportHTML(repSel) + '</div></div>';
+      if (!(await K.preview(direct ? 'ตัวอย่างก่อนพิมพ์รายงาน' : 'ตัวอย่าง PDF รายงาน', pv, { paper: true, zoom: 794, ok: direct ? 'พิมพ์' : 'บันทึก PDF', info: (REPORTS.find(x => x[0] === repSel) || [])[1] + ' · A4 แนวตั้ง' }))) { $('#printArea').innerHTML = ''; return; }
       document.body.classList.add('printing'); await new Promise(r => setTimeout(r, 80));
       try { if (direct) await K.api.print({ pageSize: 'A4', landscape: false }); else { const r = await K.api.pdf((P().name + ' - ' + (REPORTS.find(x => x[0] === repSel) || [])[1]).replace(/[\\/:*?"<>|]/g, '') + '.pdf', { pageSize: 'A4', landscape: false }); if (r) toast('บันทึก PDF แล้ว'); } }
       finally { document.body.classList.remove('printing'); $('#printArea').innerHTML = ''; }
