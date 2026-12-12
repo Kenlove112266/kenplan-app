@@ -7,14 +7,15 @@
   const cfg = { order: 'dmy', era: 'ce' };
   const ORD = { dmy: 'dmy', mdy: 'mdy', ymd: 'ymd' };
   const ord = () => ORD[cfg.order] || 'dmy';
-  const LEN = () => ord().split('').map(c => c === 'y' ? 4 : 2);
-  const PH = () => ord().split('').map(c => c === 'd' ? 'วว' : c === 'm' ? 'ดด' : 'ปปปป').join('/');
-  const toTxt = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return ''; const v = { y: String(+m[1] + (cfg.era === 'be' ? 543 : 0)), m: m[2], d: m[3] }; return ord().split('').map(c => v[c]).join('/'); };
+  const y2 = () => /2$/.test(cfg.era), isBE = () => /^be/.test(cfg.era);
+  const LEN = () => ord().split('').map(c => c === 'y' ? (y2() ? 2 : 4) : 2);
+  const PH = () => ord().split('').map(c => c === 'd' ? 'วว' : c === 'm' ? 'ดด' : (y2() ? 'ปป' : 'ปปปป')).join('/');
+  const toTxt = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return ''; let Y = String(+m[1] + (isBE() ? 543 : 0)); if (y2()) Y = Y.slice(-2); const v = { y: Y, m: m[2], d: m[3] }; return ord().split('').map(c => v[c]).join('/'); };
   function parse(txt) {
     const ps = txt.trim().split('/'); if (ps.length !== 3 || !ps.every(x => /^\d+$/.test(x))) return null;
     const v = {}; ord().split('').forEach((c, i) => v[c] = +ps[i]);
-    if (String(ps[ord().indexOf('y')]).length !== 4) return null;
-    let d = v.d, mo = v.m, y = v.y; if (y > 2400) y -= 543; // พ.ศ. → ค.ศ. (typed either way)
+    const yl = String(ps[ord().indexOf('y')]).length; if (yl !== (y2() ? 2 : 4)) return null;
+    let d = v.d, mo = v.m, y = v.y; if (yl === 2) y += isBE() ? 2500 : 2000; if (y > 2400) y -= 543; // พ.ศ. → ค.ศ. (typed either way)
     const dt = new Date(Date.UTC(y, mo - 1, d));
     if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
     return y + '-' + pad(mo) + '-' + pad(d);

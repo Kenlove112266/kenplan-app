@@ -689,14 +689,14 @@
     g.font = '11.5px ' + getComputedStyle(document.body).fontFamily; g.textBaseline = 'middle';
     const d0 = G0 + Math.floor(sl / px) - 40, d1 = G0 + Math.ceil((sl + W) / px) + 2;
     g.strokeStyle = C.line; g.beginPath(); g.moveTo(sl, 22.5); g.lineTo(sl + W, 22.5); g.stroke();
-    const yr = y => String(UI.dfmt === 'th-be' ? y + 543 : y).slice(2);
+    const isBE = () => /-be$/.test(UI.dfmt || ''); const yr = y => String(isBE() ? y + 543 : y).slice(2);
     const top = (d, label) => { const x = Math.round(xOf(d)) + .5; g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 22); g.stroke(); g.fillStyle = C.ink; g.fillText(label, Math.max(x + 6, sl + 6), 11); };
     const bot = (d, label, w) => { const x = Math.round(xOf(d)) + .5; g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, 23); g.lineTo(x, 44); g.stroke(); if (w > g.measureText(label).width + 4) { g.fillStyle = C.ink2; g.fillText(label, x + 4, 33); } };
     for (let d = d0; d <= d1; d++) {
       const p = KP.parts(d);
       if (u === 'day' || u === 'week') { if (p.d === 1 || d === d0) top(d, KP.TH_M[p.m] + ' ' + yr(p.y)); }
-      else if (u === 'month') { if (p.d === 1 && p.m % 3 === 0 || d === d0) top(d, 'Q' + (Math.floor(p.m / 3) + 1) + ' ' + (UI.dfmt === 'th-be' ? p.y + 543 : p.y)); }
-      else if (p.d === 1 && p.m === 0 || d === d0) top(d, String(UI.dfmt === 'th-be' ? p.y + 543 : p.y));
+      else if (u === 'month') { if (p.d === 1 && p.m % 3 === 0 || d === d0) top(d, 'Q' + (Math.floor(p.m / 3) + 1) + ' ' + (isBE() ? p.y + 543 : p.y)); }
+      else if (p.d === 1 && p.m === 0 || d === d0) top(d, String(isBE() ? p.y + 543 : p.y));
       if (u === 'day') bot(d, String(p.d), px);
       else if (u === 'week') { if (KP.wd(d) === 1) bot(d, String(p.d), px * 7); }
       else if (u === 'month') { if (p.d === 1) bot(d, KP.TH_M[p.m] + ' ' + yr(p.y), px * 30); }
@@ -1448,9 +1448,9 @@
   function setView() {
     OV.innerHTML = '<div class="vh"><div><h2>ตั้งค่า</h2><p>การแสดงผลและการคำนวณ</p></div></div><div class="grid2"><div class="box"><h3>การแสดงผล</h3><div class="form" style="grid-template-columns:1fr 1fr">' +
       '<label>ธีม<select id="sTheme"><option value="dark"' + (UI.theme === 'dark' ? ' selected' : '') + '>มืด</option><option value="light"' + (UI.theme === 'light' ? ' selected' : '') + '>สว่าง</option></select></label>' +
-      '<label>รูปแบบวันที่<select id="sFmt">' + [['th', '07-ธ.ค.-26 (ค.ศ.)'], ['th-be', '07-ธ.ค.-69 (พ.ศ.)'], ['en', '07-Dec-26'], ['iso', '2026-12-07']].map(([k, t]) => '<option value="' + k + '"' + (UI.dfmt === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+      '<label>รูปแบบวันที่ (ตาราง/Gantt/รายงาน)<select id="sFmt">' + [['th', '07-ธ.ค.-26 (ค.ศ.)'], ['th-be', '07-ธ.ค.-69 (พ.ศ.)'], ['thf', '07 ธ.ค. 2026 (ค.ศ.)'], ['thf-be', '07 ธ.ค. 2569 (พ.ศ.)'], ['d2', '07/12/26 วัน/เดือน/ปี (ค.ศ.)'], ['d2-be', '07/12/69 วัน/เดือน/ปี (พ.ศ.)'], ['d4', '07/12/2026 วัน/เดือน/ปี (ค.ศ.)'], ['d4-be', '07/12/2569 วัน/เดือน/ปี (พ.ศ.)'], ['m2', '12/07/26 เดือน/วัน/ปี (ค.ศ.)'], ['m2-be', '12/07/69 เดือน/วัน/ปี (พ.ศ.)'], ['m4', '12/07/2026 เดือน/วัน/ปี (ค.ศ.)'], ['m4-be', '12/07/2569 เดือน/วัน/ปี (พ.ศ.)'], ['ymd', '2026/12/07 ปี/เดือน/วัน (ค.ศ.)'], ['ymd-be', '2569/12/07 ปี/เดือน/วัน (พ.ศ.)'], ['en', '07-Dec-26'], ['enf', '07 Dec 2026'], ['iso', '2026-12-07 (ISO)']].map(([k, t]) => '<option value="' + k + '"' + (UI.dfmt === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
       '<label>ช่องกรอกวันที่ (ลำดับ)<select id="sDin">' + [['dmy', 'วัน/เดือน/ปี (15/09/2026)'], ['mdy', 'เดือน/วัน/ปี (09/15/2026)'], ['ymd', 'ปี/เดือน/วัน (2026/09/15)']].map(([k, t]) => '<option value="' + k + '"' + ((UI.dinOrder || 'dmy') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
-      '<label>ปีในช่องกรอกวันที่<select id="sDinEra"><option value="ce">ค.ศ. (2026)</option><option value="be"' + (UI.dinEra === 'be' ? ' selected' : '') + '>พ.ศ. (2569)</option></select></label>' +
+      '<label>ปีในช่องกรอกวันที่<select id="sDinEra"><option value="ce">ค.ศ. (2026)</option><option value="be"' + (UI.dinEra === 'be' ? ' selected' : '') + '>พ.ศ. (2569)</option><option value="ce2"' + (UI.dinEra === 'ce2' ? ' selected' : '') + '>ค.ศ. 2 หลัก (26)</option><option value="be2"' + (UI.dinEra === 'be2' ? ' selected' : '') + '>พ.ศ. 2 หลัก (69)</option></select></label>' +
       '<label>บันทึก .xml (MS Project) คู่กับ .kenplan<select id="sDual"><option value="1">ทุกครั้งที่บันทึก</option><option value="0"' + (UI.dualXml === false ? ' selected' : '') + '>ไม่บันทึก</option></select></label>' +
       '<label>เลื่อนขึ้นลงแล้ว Gantt ตามไปที่แท่งงาน<select id="sFollow"><option value="1">ใช่</option><option value="0"' + (UI.followRows === false ? ' selected' : '') + '>ไม่</option></select></label>' +
       '<label>ความสูงแถว<select id="sRow"><option value="24">ปกติ</option><option value="30"' + (RH === 30 ? ' selected' : '') + '>กว้าง</option></select></label>' +

@@ -8,7 +8,7 @@
   const leaves = () => P().tasks.filter(t => !t._sum);
   const font = () => getComputedStyle(document.body).fontFamily;
   const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], Letter: [279, 216] };
-  const today = () => KP.fmt(KP.todayDn());
+  const today = () => KP.fmt(KP.todayDn(), K.UI.dfmt);
   const head = (t, p, act) => '<div class="vh"><div><h2>' + t + '</h2><p>' + p + '</p></div><div class="act">' + (act || '') + '</div></div>';
 
   // ================= printable gantt renderer =================
@@ -125,7 +125,7 @@
       if (q.d === 1 || d === o.d0) {
         let e = d + 1; while (e < o.d1 && KP.parts(e).d !== 1) e++;
         out.push('<rect x="' + X(d) + '" y="0" width="' + f((e - d) * o.px) + '" height="' + f(hh * .52) + '" fill="' + (mi++ % 2 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,0)') + '"/>');
-        if ((e - d) * o.px > fs * 3.2 || q.d === 1) out.push('<text x="' + f(X(d) + 4) + '" y="' + f(hh * .36) + '" fill="#fff" font-weight="700">' + KP.TH_M[q.m] + ' ' + String(q.y).slice(2) + '</text>');
+        if ((e - d) * o.px > fs * 3.2 || q.d === 1) out.push('<text x="' + f(X(d) + 4) + '" y="' + f(hh * .36) + '" fill="#fff" font-weight="700">' + KP.TH_M[q.m] + ' ' + String(q.y + (/-be$/.test(K.UI.dfmt || '') ? 543 : 0)).slice(2) + '</text>');
         out.push('<line x1="' + X(d) + '" y1="0" x2="' + X(d) + '" y2="' + H + '" stroke="#c7d2fe" stroke-width=".9"/>');
       }
       if (o.px * 7 >= fs * 2 && KP.wd(d) === 1) out.push('<line x1="' + X(d) + '" y1="' + hh + '" x2="' + X(d) + '" y2="' + H + '" stroke="#e2e8f0" stroke-width=".6"/><text x="' + f(X(d) + 2) + '" y="' + f(hh * .86) + '" fill="#c7d2fe" font-size="' + f(fs * .82) + '">' + q.d + '</text>');

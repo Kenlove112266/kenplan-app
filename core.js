@@ -25,9 +25,17 @@
     const p = parts(n);
     const dd = String(p.d).padStart(2, '0');
     if (style === 'iso') return ds(n);
-    if (style === 'en') return dd + '-' + EN_M[p.m] + '-' + String(p.y).slice(2);
-    if (style === 'th-be') return dd + '-' + TH_M[p.m] + '-' + String(p.y + 543).slice(2);
-    return dd + '-' + TH_M[p.m] + '-' + String(p.y).slice(2);
+    // style keys: th, th-be, thf, thf-be, en, enf, d2, d2-be, d4, d4-be, m2, m2-be, m4, m4-be, ymd, ymd-be (…-be = พ.ศ.)
+    const st = style || 'th', be = /-be$/.test(st), k = st.replace(/-be$/, ''), Y = p.y + (be ? 543 : 0), y2 = String(Y).slice(2), mm = String(p.m + 1).padStart(2, '0');
+    if (k === 'en') return dd + '-' + EN_M[p.m] + '-' + y2;
+    if (k === 'enf') return dd + ' ' + EN_M[p.m] + ' ' + Y;
+    if (k === 'thf') return dd + ' ' + TH_M[p.m] + ' ' + Y;
+    if (k === 'd2') return dd + '/' + mm + '/' + y2;
+    if (k === 'd4') return dd + '/' + mm + '/' + Y;
+    if (k === 'm2') return mm + '/' + dd + '/' + y2;
+    if (k === 'm4') return mm + '/' + dd + '/' + Y;
+    if (k === 'ymd') return Y + '/' + mm + '/' + dd;
+    return dd + '-' + TH_M[p.m] + '-' + y2;
   }
   function todayDn() { const t = new Date(); return Math.round(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY); }
 
