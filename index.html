@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>KenPlan Project Controls</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="logo"><div class="mark"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="10" height="3.2" rx="1.2"/><rect x="7" y="10.4" width="12" height="3.2" rx="1.2"/><rect x="5" y="15.8" width="8" height="3.2" rx="1.2"/></svg></div>
+    <div><b>KenPlan</b><small>PROJECT CONTROLS</small></div></div>
+  <nav id="menus"></nav>
+  <div class="pname" id="pname" title="ดับเบิลคลิกเพื่อเปลี่ยนชื่อโครงการ"></div>
+  <div class="spacer"></div>
+  <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="gsearch" placeholder="ค้นหาคำสั่งหรืองาน..."><kbd>Ctrl K</kbd></label>
+  <div class="spacer"></div>
+  <button class="ib" id="bUndo" title="เลิกทำ (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+  <button class="ib" id="bRedo" title="ทำซ้ำ (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+  <button class="pill" id="bDD" title="วันที่ข้อมูล (Data Date)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Data Date <b id="ddv"></b></button>
+  <button class="pill" id="bF9" title="คำนวณแผนใหม่ (F9)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>F9</button>
+  <button class="ib" id="bTheme" title="สลับโหมดสว่าง/มืด"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button>
+</header>
+<aside id="side"></aside>
+<main id="main">
+  <section class="view" id="v-act">
+    <div id="tb"></div>
+    <canvas id="tline" title="Timeline — คลิกเพื่อไปที่งาน"></canvas>
+    <div id="split">
+      <div id="tblPane">
+        <div id="thead"></div>
+        <div id="tbody"><div id="rows"></div></div>
+      </div>
+      <div id="vsplit" title="ลากเพื่อปรับขนาด"></div>
+      <div id="ganttPane">
+        <canvas id="ghead"></canvas>
+        <div id="gscroll"><div id="gspace"></div><canvas id="gcan"></canvas></div>
+      </div>
+    </div>
+    <div id="hsplit" title="ลากเพื่อปรับขนาด"></div>
+    <div id="detail">
+      <div class="dtabs" id="dtabs"></div>
+      <div class="dbody" id="dbody"></div>
+    </div>
+  </section>
+  <section class="view" id="v-other"></section>
+</main>
+<footer id="status"></footer>
+<div id="tip"></div>
+<div id="menuPop" class="pop"></div>
+<div id="modal"><div class="mbox"><h3 id="mTitle"></h3><div id="mBody"></div><div class="mbtns" id="mBtns"></div></div></div>
+<div id="toast"></div>
+<div id="printArea"></div>
+<div id="palette"><div class="pbox"><input id="pin" placeholder="พิมพ์ชื่อคำสั่ง รหัสงาน หรือชื่องาน..."><div id="plist"></div></div></div>
+<script src="version.js"></script>
+<script src="core.js"></script>
+<script src="io.js"></script>
+<script src="sample.js"></script>
+<script src="ui.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="views2.js"></script>
+<script src="views3.js"></script>
+<script src="views4.js"></script>
+<script src="views5.js"></script>
+</body>
+</html>

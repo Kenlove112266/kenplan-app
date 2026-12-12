@@ -1,0 +1,28 @@
+{
+ "version": "1.6.1",
+ "minShell": 2,
+ "files": [
+  "core.js",
+  "fonts/inter-latin-400-normal.woff2",
+  "fonts/inter-latin-500-normal.woff2",
+  "fonts/inter-latin-600-normal.woff2",
+  "fonts/inter-latin-700-normal.woff2",
+  "fonts/noto-sans-thai-thai-400-normal.woff2",
+  "fonts/noto-sans-thai-thai-500-normal.woff2",
+  "fonts/noto-sans-thai-thai-600-normal.woff2",
+  "fonts/noto-sans-thai-thai-700-normal.woff2",
+  "icon.png",
+  "index.html",
+  "io.js",
+  "lib/exceljs.min.js",
+  "sample.js",
+  "style.css",
+  "ui.js",
+  "version.js",
+  "views2.js",
+  "views3.js",
+  "views4.js",
+  "views5.js"
+ ],
+ "notes": "ทดสอบระบบอัปเดตด้วย F5"
+}
