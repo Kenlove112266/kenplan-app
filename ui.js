@@ -1069,7 +1069,7 @@
       { t: 'กิจกรรม (Gantt)', f: () => go('act') }, { t: 'WBS', f: () => go('wbs') }, { t: 'ภาพรวม', f: () => go('dash') }, { t: 'Network Diagram', f: () => go('net') }, { t: 'ปฏิทินงาน', f: () => go('calv') }, { t: 'Task Usage', f: () => go('tusage') }, { t: 'Resource Usage', f: () => go('rusage') }, { t: 'Team Planner', f: () => go('team') }, { t: 'รายงาน', f: () => go('rep') }, '-',
       { t: 'โหมดนำเสนอ', s: 'Shift+F5', f: () => KPV.presOpen() }, { t: 'Timeline', chk: !!UI.showTimeline, f: () => { UI.showTimeline = !UI.showTimeline; saveUI(); applyLayout(); } }, { t: 'Tracking Gantt', chk: !!UI.tracking, f: () => { UI.tracking = !UI.tracking; saveUI(); drawGantt(); } },
       { t: 'ขยายมาตราส่วน', s: 'Ctrl+ล้อเมาส์', f: () => zoom(-1) }, { t: 'ย่อมาตราส่วน', f: () => zoom(1) }, { t: 'ไปที่ Data Date', f: () => gotoDate(KP.dn(P.dataDate)) }, '-',
-      { t: 'แสดง Baseline', chk: UI.showBL, f: () => { UI.showBL = !UI.showBL; saveUI(); drawGantt(); } }, { t: 'โหมดสว่าง/มืด', f: toggleTheme }, { t: 'เต็มจอ', s: 'F11', f: () => api.toggleFull() }
+      { t: 'แสดง Baseline', chk: UI.showBL, f: () => { UI.showBL = !UI.showBL; saveUI(); drawGantt(); } }, { t: 'เลือกธีมสี...', f: themeDialog }, { t: 'โหมดสว่าง/มืด', f: toggleTheme }, { t: 'เต็มจอ', s: 'F11', f: () => api.toggleFull() }
     ],
     'ช่วยเหลือ': () => [{ t: 'ตรวจหาอัปเดต', s: 'F5', f: () => updateNow() }, { t: 'กลับไปใช้เวอร์ชันที่ติดตั้งไว้', f: async () => { if (await confirmBox('กลับไปใช้เวอร์ชันที่ติดตั้ง', 'ลบหน้าจอที่อัปเดตจากเว็บ แล้วใช้เวอร์ชันที่มากับตัวติดตั้ง?')) { LS('draft', { path: filePath, data: snapshot(), dirty }); api.resetUI(); } } }, '-', { t: 'คีย์ลัด', f: showKeys }, { t: 'วิธีตั้งค่า GitHub (เผยแพร่เว็บ)', f: () => KPV.helpGitHub() }, { t: 'เปิดไฟล์ .mpp ได้อย่างไร', f: mppHelp }, { t: 'เกี่ยวกับ KenPlan', f: about }]
   };
@@ -1236,7 +1236,22 @@
     if (v) change(() => { P.name = v.name || P.name; if (v.start) P.start = v.start; if (v.dataDate) P.dataDate = v.dataDate; P.deadline = v.deadline || ''; });
   }
   function f9() { recalc(); renderAll(); toast('คำนวณแผนแล้ว · ' + lastCalc.toFixed(1) + ' ms' + (P._r.cycle ? ' · พบ loop!' : '')); }
-  function toggleTheme() { UI.theme = UI.theme === 'dark' ? 'light' : 'dark'; saveUI(); applyTheme(); }
+  const THEMES = [["dark", "กรมท่า (เดิม)", "dark", "#0d1424", "#131d33", "#3b82f6", "#4f8df9", "#f0566c", "#22304f"], ["graphite", "กราไฟต์ · เขียวน้ำทะเล", "dark", "#16181d", "#1f232b", "#14b8a6", "#2dd4bf", "#f0566c", "#2e333d"], ["forest", "ป่าสน · เขียว", "dark", "#0f1a15", "#16261f", "#22c55e", "#4ade80", "#f0566c", "#24392f"], ["ocean", "ทะเลลึก · ฟ้าคราม", "dark", "#0b1a22", "#122733", "#06b6d4", "#38bdf8", "#f0566c", "#1f3d4d"], ["plum", "ลูกพลัม · ม่วง", "dark", "#17121f", "#211a2d", "#a855f7", "#c084fc", "#f0566c", "#342846"], ["mocha", "มอคค่า · ส้มอำพัน", "dark", "#1a1512", "#251e19", "#f59e0b", "#fb923c", "#f0566c", "#3a3028"], ["nord", "นอร์ด · ฟ้าหม่น", "dark", "#2e3440", "#353c4a", "#88c0d0", "#81a1c1", "#bf616a", "#434c5e"], ["night", "ราตรี · ดำสนิท", "dark", "#0a0a0c", "#131318", "#6366f1", "#818cf8", "#f0566c", "#24242d"], ["light", "สว่าง (เดิม)", "light", "#f3f5fa", "#ffffff", "#3b82f6", "#3b7cf0", "#f0566c", "#e1e6f0"], ["paper", "กระดาษถนอมสายตา", "light", "#f4efe6", "#fbf8f2", "#c2703d", "#d08a4e", "#d9485f", "#e4dccd"], ["mint", "มิ้นต์", "light", "#eef7f2", "#ffffff", "#16a34a", "#22a35a", "#f0566c", "#d6e9df"], ["sky", "ฟ้าใส", "light", "#eef5fc", "#ffffff", "#0284c7", "#2b8be0", "#f0566c", "#d5e4f3"], ["lavender", "ลาเวนเดอร์", "light", "#f4f1fb", "#ffffff", "#7c3aed", "#8b5cf6", "#f0566c", "#e3dcf2"], ["sakura", "ซากุระ", "light", "#fcf1f4", "#ffffff", "#db2777", "#e75a92", "#dc2626", "#f2dbe2"], ["sand", "ทรายอุ่น", "light", "#fdf6e3", "#fffcf2", "#268bd2", "#2aa198", "#dc322f", "#ebe2c8"], ["contrast", "คมชัดสูง · อ่านง่ายสุด", "light", "#ffffff", "#ffffff", "#1d4ed8", "#1d4ed8", "#c8102e", "#c9ced6"]]; // [key, name, mode, bg, panel, accent, bar, critical, line]
+  const themeMode = k => (THEMES.find(t => t[0] === k) || THEMES[0])[2];
+  // dark ↔ light: go back to the last theme used in the other mode
+  function toggleTheme() { const m = themeMode(UI.theme); UI['last_' + m] = UI.theme; UI.theme = UI['last_' + (m === 'dark' ? 'light' : 'dark')] || (m === 'dark' ? 'light' : 'dark'); saveUI(); applyTheme(); }
+  function setTheme(k) { UI.theme = k; UI['last_' + themeMode(k)] = k; saveUI(); applyTheme(); }
+  function themeGallery(onPick) {
+    const card = t => '<button class="thc' + (UI.theme === t[0] ? ' on' : '') + '" data-th="' + t[0] + '"><div class="sw" style="background:' + t[3] + '"><i style="background:' + t[4] + ';border-right:1px solid ' + t[8] + '"></i><div><b style="background:' + t[6] + ';width:78%"></b><b style="background:' + t[7] + ';width:52%;margin-left:22%"></b><b style="background:' + t[5] + ';width:64%;margin-left:30%"></b></div></div><span>' + esc(t[1]) + '</span></button>';
+    const html = '<div class="thgh">โทนมืด (กลางคืน / ห้องแสงน้อย)</div><div class="thg">' + THEMES.filter(t => t[2] === 'dark').map(card).join('') + '</div>' +
+      '<div class="thgh">โทนสว่าง (กลางวัน / ห้องสว่าง)</div><div class="thg">' + THEMES.filter(t => t[2] === 'light').map(card).join('') + '</div>';
+    return { html, bind: root => root.addEventListener('click', e => { const b = e.target.closest('[data-th]'); if (!b) return; setTheme(b.dataset.th); root.querySelectorAll('.thc').forEach(x => x.classList.toggle('on', x.dataset.th === UI.theme)); onPick && onPick(); }) };
+  }
+  function themeDialog() {
+    const g = themeGallery();
+    modal('เลือกธีมสี', '<p class="mut" style="margin-top:0">กดเลือกได้เลย เปลี่ยนทันที ลองหลายแบบได้ตามสบาย</p>' + g.html, [{ t: 'ปิด', pri: 1 }]);
+    setTimeout(() => { const m = document.querySelector('.thg') && document.querySelector('.thg').parentElement; if (m) g.bind(m); }, 0);
+  }
   function applyTheme() { document.documentElement.dataset.theme = UI.theme; readColors(); renderAll(); }
 
   // ---------- other views ----------
@@ -1447,7 +1462,7 @@
 
   function setView() {
     OV.innerHTML = '<div class="vh"><div><h2>ตั้งค่า</h2><p>การแสดงผลและการคำนวณ</p></div></div><div class="grid2"><div class="box"><h3>การแสดงผล</h3><div class="form" style="grid-template-columns:1fr 1fr">' +
-      '<label>ธีม<select id="sTheme"><option value="dark"' + (UI.theme === 'dark' ? ' selected' : '') + '>มืด</option><option value="light"' + (UI.theme === 'light' ? ' selected' : '') + '>สว่าง</option></select></label>' +
+      '<label>ธีมสี<button class="btn" id="sTheme" style="justify-content:flex-start">🎨 ' + esc((THEMES.find(t => t[0] === UI.theme) || THEMES[0])[1]) + ' — เปลี่ยน...</button></label>' +
       '<label>รูปแบบวันที่ (ตาราง/Gantt/รายงาน)<select id="sFmt">' + [['th', '07-ธ.ค.-26 (ค.ศ.)'], ['th-be', '07-ธ.ค.-69 (พ.ศ.)'], ['thf', '07 ธ.ค. 2026 (ค.ศ.)'], ['thf-be', '07 ธ.ค. 2569 (พ.ศ.)'], ['d2', '07/12/26 วัน/เดือน/ปี (ค.ศ.)'], ['d2-be', '07/12/69 วัน/เดือน/ปี (พ.ศ.)'], ['d4', '07/12/2026 วัน/เดือน/ปี (ค.ศ.)'], ['d4-be', '07/12/2569 วัน/เดือน/ปี (พ.ศ.)'], ['m2', '12/07/26 เดือน/วัน/ปี (ค.ศ.)'], ['m2-be', '12/07/69 เดือน/วัน/ปี (พ.ศ.)'], ['m4', '12/07/2026 เดือน/วัน/ปี (ค.ศ.)'], ['m4-be', '12/07/2569 เดือน/วัน/ปี (พ.ศ.)'], ['ymd', '2026/12/07 ปี/เดือน/วัน (ค.ศ.)'], ['ymd-be', '2569/12/07 ปี/เดือน/วัน (พ.ศ.)'], ['en', '07-Dec-26'], ['enf', '07 Dec 2026'], ['iso', '2026-12-07 (ISO)']].map(([k, t]) => '<option value="' + k + '"' + (UI.dfmt === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
       '<label>ช่องกรอกวันที่ (ลำดับ)<select id="sDin">' + [['dmy', 'วัน/เดือน/ปี (15/09/2026)'], ['mdy', 'เดือน/วัน/ปี (09/15/2026)'], ['ymd', 'ปี/เดือน/วัน (2026/09/15)']].map(([k, t]) => '<option value="' + k + '"' + ((UI.dinOrder || 'dmy') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
       '<label>ปีในช่องกรอกวันที่<select id="sDinEra"><option value="ce">ค.ศ. (2026)</option><option value="be"' + (UI.dinEra === 'be' ? ' selected' : '') + '>พ.ศ. (2569)</option><option value="ce2"' + (UI.dinEra === 'ce2' ? ' selected' : '') + '>ค.ศ. 2 หลัก (26)</option><option value="be2"' + (UI.dinEra === 'be2' ? ' selected' : '') + '>พ.ศ. 2 หลัก (69)</option></select></label>' +
@@ -1465,7 +1480,7 @@
     $('#sFollow').onchange = e => { UI.followRows = e.target.value === '1'; saveUI(); };
     $('#sDual').onchange = e => { UI.dualXml = e.target.value === '1'; saveUI(); };
     $('#sRow').onchange = e => { UI.rowH = +e.target.value; saveUI(); toast('เปลี่ยนความสูงแถวแล้ว (มีผลเมื่อเปิดโปรแกรมใหม่)'); };
-    $('#sTheme').onchange = e => { UI.theme = e.target.value; saveUI(); applyTheme(); };
+    $('#sTheme').onclick = () => { themeDialog(); };
     $('#sFmt').onchange = e => { UI.dfmt = e.target.value; saveUI(); renderAll(); };
     $('#sDin').onchange = e => { UI.dinOrder = e.target.value; saveUI(); KPDate.setCfg({ order: UI.dinOrder }); toast('ช่องกรอกวันที่: ' + e.target.selectedOptions[0].textContent.split(' (')[0]); };
     $('#sDinEra').onchange = e => { UI.dinEra = e.target.value; saveUI(); KPDate.setCfg({ era: UI.dinEra }); toast('ปีในช่องกรอกวันที่: ' + e.target.selectedOptions[0].textContent); };
@@ -1505,7 +1520,7 @@
   const PCMDS = () => [
     ['เพิ่มงาน', () => addTask()], ['เพิ่ม Milestone', () => addTask(true)], ['บันทึก', () => saveFile()], ['เปิดไฟล์', () => openDlg('any')], ['เปิดไฟล์ Microsoft Project (.mpp)', () => openDlg('mpp')], ['นำเข้า Microsoft Project XML', () => openDlg('xml')], ['นำเข้า Primavera P6 XER', () => openDlg('xer')],
     ['ส่งออก Microsoft Project XML', exportXML], ['ส่งออก Excel', exportXLSX], ['ส่งออก CSV', exportCSV], ['ส่งออก PDF', exportPDF], ['พิมพ์', printGantt], ['Network Diagram', () => go('net')], ['Team Planner', () => go('team')], ['Resource Usage', () => go('rusage')], ['Task Usage', () => go('tusage')], ['ปฏิทินงาน', () => go('calv')], ['รายงาน', () => go('rep')], ['เผยแพร่ขึ้นเว็บ', () => KPV.publishWeb(false)], ['ตั้งค่าเผยแพร่เว็บ (GitHub)', () => KPV.webSettings()], ['โหมดนำเสนอ', () => KPV.presOpen()], ['สรุปผู้บริหาร', () => go('rep')], ['Monte Carlo', () => go('mc')], ['เปรียบเทียบแผน', () => go('cmp')], ['รหัสงานและฟิลด์', () => go('codes')], ['เกลี่ยทรัพยากร', () => KPV.levelDialog()], ['กำหนด Baseline', () => setBaseline()], ['บันทึก Snapshot ความก้าวหน้า', () => KPV.takeSnapshot()], ['นำเข้างานจาก Excel', () => KPV.importDialog()], ['เพิ่มงานทำซ้ำ', recurringTask], ['ตัวกรองกำหนดเอง', filterEditor], ['ตั้ง Data Date', setDataDate], ['คำนวณแผนใหม่ (F9)', f9],
-    ['ไปที่ภาพรวม', () => go('dash')], ['ไปที่กิจกรรม', () => go('act')], ['ไปที่ปฏิทิน', () => go('cal')], ['ไปที่ทรัพยากร', () => go('res')], ['ไปที่ EVM', () => go('evm')], ['ตรวจแผน', () => go('chk')], ['สลับโหมดสว่าง/มืด', toggleTheme], ['คีย์ลัด', showKeys]
+    ['ไปที่ภาพรวม', () => go('dash')], ['ไปที่กิจกรรม', () => go('act')], ['ไปที่ปฏิทิน', () => go('cal')], ['ไปที่ทรัพยากร', () => go('res')], ['ไปที่ EVM', () => go('evm')], ['ตรวจแผน', () => go('chk')], ['เลือกธีมสี', themeDialog], ['สลับโหมดสว่าง/มืด', toggleTheme], ['คีย์ลัด', showKeys]
   ];
   let pItems = [], pIdx = 0;
   function openPalette(q) { $('#palette').classList.add('on'); const i = $('#pin'); i.value = q || ''; i.focus(); fillPalette(); }
@@ -1529,7 +1544,7 @@
   $('#gsearch').addEventListener('focus', e => { e.target.blur(); openPalette(); });
 
   // ---------- top buttons ----------
-  $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bF9').onclick = f9; $('#bDD').onclick = setDataDate; $('#bTheme').onclick = toggleTheme;
+  $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bF9').onclick = f9; $('#bDD').onclick = setDataDate; $('#bTheme').onclick = themeDialog; $('#bTheme').title = 'เลือกธีมสี';
   $('#pname').ondblclick = projInfo;
 
   // ---------- keyboard ----------
