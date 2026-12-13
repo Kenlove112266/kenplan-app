@@ -1,5 +1,5 @@
 {
- "version": "1.7.1",
+ "version": "1.8.0",
  "minShell": 2,
  "files": [
   "core.js",
@@ -23,7 +23,8 @@
   "views2.js",
   "views3.js",
   "views4.js",
-  "views5.js"
+  "views5.js",
+  "views6.js"
  ],
- "notes": "ตัวติดตั้งใหม่ 1.7.1: ธีม 16 แบบ + แก้การอัปเดตบน Windows"
+ "notes": "Master Schedule (Gantt+S-Curve+ตาราง%), การเงิน/ใบเบิกงวด IPC/VO, Task Board, เทมเพลตบ้าน 2 ชั้น, ลากไฟล์มาวาง"
 }

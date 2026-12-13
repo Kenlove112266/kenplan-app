@@ -78,8 +78,9 @@
     if (/^\d{5}$/.test(s)) return KP.ds(+s - 25569); // Excel serial
     return '';
   }
-  async function importDialog() {
-    const v = await modal('นำเข้างานจาก Excel', '<p>เลือกไฟล์ <b>.xlsx</b> หรือ <b>.csv</b> หรือคัดลอกตารางจาก Excel (รวมแถวหัวตาราง) แล้ววางในช่องด้านล่าง</p><input type="file" id="impFile" accept=".xlsx,.csv,.txt" style="width:100%;margin-bottom:8px"><textarea name="txt" id="impTxt" style="width:100%;height:170px;font-family:Consolas,monospace;font-size:12px" placeholder="รหัส&#9;ชื่องาน&#9;ระยะเวลา&#9;งานก่อนหน้า&#10;A1000&#9;งานดิน&#9;5&#9;&#10;A1010&#9;งานฐานราก&#9;10&#9;A1000"></textarea><p class="mut">ระดับ WBS อ่านได้จากคอลัมน์ WBS (1.2.3), คอลัมน์ระดับ หรือการเยื้องข้อความใน Excel · งานก่อนหน้าใช้รหัสงานหรือเลขแถว เช่น 3FS+2</p>', [{ t: 'ยกเลิก' }, { t: 'ถัดไป', v: 'form', pri: 1 }]);
+  async function importDialog(pre) {
+    if (pre) impBuf = pre; // file dropped on the window: skip the first step
+    const v = pre ? { txt: '' } : await modal('นำเข้างานจาก Excel', '<p>เลือกไฟล์ <b>.xlsx</b> หรือ <b>.csv</b> หรือคัดลอกตารางจาก Excel (รวมแถวหัวตาราง) แล้ววางในช่องด้านล่าง</p><input type="file" id="impFile" accept=".xlsx,.csv,.txt" style="width:100%;margin-bottom:8px"><textarea name="txt" id="impTxt" style="width:100%;height:170px;font-family:Consolas,monospace;font-size:12px" placeholder="รหัส&#9;ชื่องาน&#9;ระยะเวลา&#9;งานก่อนหน้า&#10;A1000&#9;งานดิน&#9;5&#9;&#10;A1010&#9;งานฐานราก&#9;10&#9;A1000"></textarea><p class="mut">ระดับ WBS อ่านได้จากคอลัมน์ WBS (1.2.3), คอลัมน์ระดับ หรือการเยื้องข้อความใน Excel · งานก่อนหน้าใช้รหัสงานหรือเลขแถว เช่น 3FS+2</p>', [{ t: 'ยกเลิก' }, { t: 'ถัดไป', v: 'form', pri: 1 }]);
     if (!v) return;
     let rows = v.__rows || null;
     if (!rows && impBuf) { try { rows = impBuf.kind === 'xlsx' ? await readXlsx(impBuf.data) : parseTSV(impBuf.data); } catch (e) { return toast('อ่านไฟล์ไม่ได้: ' + e.message, 4000); } }
@@ -91,6 +92,9 @@
     const header = rows[h].map(x => String(x).replace(/\u0000\d+\u0000/, '').trim()), data = rows.slice(h + 1);
     const map = header.map(hd => { const g = GUESS.find(([, re]) => re.test(hd)); return g ? g[0] : ''; });
     // de-duplicate guesses (keep first)
+    // BOQ: prefer the total-amount column (รวม / จำนวนเงิน / total) over unit price as the task budget
+    const tot = header.findIndex(hd => /(^รวม|รวมเงิน|ราคารวม|จำนวนเงิน|total|amount)/i.test(hd) && !/ต่อหน่วย|unit/i.test(hd));
+    if (tot >= 0) map.forEach((m, i) => { if (m === 'cost' && i !== tot) map[i] = ''; if (i === tot) map[i] = 'cost'; });
     const seen = new Set(); map.forEach((m, i) => { if (m && seen.has(m)) map[i] = ''; else if (m) seen.add(m); });
     if (!map.includes('name')) { const i = header.findIndex((x, k) => !map[k]); if (i >= 0) map[i] = 'name'; }
     const prev = data.slice(0, 6);

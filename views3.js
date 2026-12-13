@@ -697,5 +697,5 @@
   function presKey(e) { const k = e.key; if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) presI++; else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) presI--; else if (k === 'Home') presI = 0; else if (k === 'End') presI = 99; else if (k === 'Escape' || k === 'F5') { e.preventDefault(); e.stopPropagation(); return presClose(); } else return; e.preventDefault(); e.stopPropagation(); presShow(); }
   document.addEventListener('keydown', e => { if (e.key === 'F5' && e.shiftKey && !($('#pres') && $('#pres').style.display === 'flex')) { e.preventDefault(); presOpen(); } });
 
-  window.KPV = Object.assign(window.KPV || {}, { presOpen, execHTML, sCurveSVG, renderSVG, printDialog, exportExcel, exportPNGFull, renderBlock, reportHTML });
+  window.KPV = Object.assign(window.KPV || {}, { brand, presOpen, execHTML, sCurveSVG, renderSVG, printDialog, exportExcel, exportPNGFull, renderBlock, reportHTML });
 })();
