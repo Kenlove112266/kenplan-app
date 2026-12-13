@@ -1186,7 +1186,10 @@
     if (r.error) { if (!silent) modal('อัปเดต', '<p>' + esc(r.error) + '</p>'); return; }
     if (r.needInstall) { modal('ต้องติดตั้งเวอร์ชันใหม่', '<p>เวอร์ชัน ' + esc(r.version) + ' มีการเปลี่ยนส่วนที่ติดต่อกับ Windows จึงต้องติดตั้งใหม่หนึ่งครั้ง</p>' + (r.installer ? '<p><a href="' + esc(r.installer) + '" target="_blank">ดาวน์โหลดตัวติดตั้ง</a></p>' : '')); return; }
     if (latest === running) { if (!silent) toast('ใช้เวอร์ชันล่าสุดอยู่แล้ว (' + running + ')'); return; }
-    if (silent) { toast('มีเวอร์ชันใหม่ ' + latest + ' — กด F5 เพื่อใช้งาน', 6000); return; }
+    if (silent) { // ask with a button: on many laptops F5 is a brightness/volume key unless Fn is held
+      const go = await modal('มีเวอร์ชันใหม่ ' + latest, '<p>ดาวน์โหลดเวอร์ชัน ' + esc(latest) + ' เรียบร้อยแล้ว' + (r.notes ? '<br><span class="mut">' + esc(r.notes) + '</span>' : '') + '</p><p class="mut">งานที่ยังไม่บันทึกจะไม่หาย · ถ้ากดภายหลัง ครั้งหน้าที่เปิดโปรแกรมจะใช้เวอร์ชันใหม่ให้เอง</p>', [{ t: 'ภายหลัง' }, { t: 'อัปเดตตอนนี้', v: 1, pri: 1 }]);
+      if (!go) return;
+    }
     LS('draft', { path: filePath, data: snapshot(), dirty }); // keep unsaved work across the reload
     toast('กำลังโหลดเวอร์ชัน ' + latest + '...');
     setTimeout(() => api.reloadUI(), 300);
