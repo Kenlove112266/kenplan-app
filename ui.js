@@ -1186,11 +1186,22 @@
     const latest = r.version || running;
     if (r.error) { if (!silent) modal('อัปเดต', '<p>' + esc(r.error) + '</p>'); return; }
     if (r.needInstall) { modal('ต้องติดตั้งเวอร์ชันใหม่', '<p>เวอร์ชัน ' + esc(r.version) + ' มีการเปลี่ยนส่วนที่ติดต่อกับ Windows จึงต้องติดตั้งใหม่หนึ่งครั้ง</p>' + (r.installer ? '<p><a href="' + esc(r.installer) + '" target="_blank">ดาวน์โหลดตัวติดตั้ง</a></p>' : '')); return; }
-    if (latest === running) { if (!silent) toast('ใช้เวอร์ชันล่าสุดอยู่แล้ว (' + running + ')'); return; }
+    if (latest === running) { LS('updTried', null); if (!silent) toast('ใช้เวอร์ชันล่าสุดอยู่แล้ว (' + running + ')'); return; }
+    // loop guard: we already reloaded for this version and are still on the old screen → the copy on disk is broken; say so once instead of asking again
+    const tried = LS('updTried');
+    if (tried && tried.v === latest && Date.now() - tried.t < 10 * 60 * 1000) {
+      LS('updTried', null);
+      if (silent && LS('updFailShown') === latest) return;
+      LS('updFailShown', latest);
+      const log = api.updLog ? await api.updLog() : '';
+      modal('อัปเดตเป็น ' + latest + ' ไม่สำเร็จ', '<p>โปรแกรมโหลดเวอร์ชันใหม่แล้วแต่เปิดใช้ไม่ได้ จึงยังใช้เวอร์ชัน ' + esc(running) + ' อยู่ (งานไม่หาย)</p><p>แก้ได้โดยติดตั้ง <b>KenPlan_Setup</b> ตัวล่าสุดทับครั้งเดียว</p>' + (log ? '<details><summary class="mut">รายละเอียดสำหรับผู้พัฒนา</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto">' + esc(log) + '</pre></details>' : ''));
+      return;
+    }
     if (silent) { // ask with a button: on many laptops F5 is a brightness/volume key unless Fn is held
       const go = await modal('มีเวอร์ชันใหม่ ' + latest, '<p>ดาวน์โหลดเวอร์ชัน ' + esc(latest) + ' เรียบร้อยแล้ว' + (r.notes ? '<br><span class="mut">' + esc(r.notes) + '</span>' : '') + '</p><p class="mut">งานที่ยังไม่บันทึกจะไม่หาย · ถ้ากดภายหลัง ครั้งหน้าที่เปิดโปรแกรมจะใช้เวอร์ชันใหม่ให้เอง</p>', [{ t: 'ภายหลัง' }, { t: 'อัปเดตตอนนี้', v: 1, pri: 1 }]);
       if (!go) return;
     }
+    LS('updTried', { v: latest, t: Date.now() });
     LS('draft', { path: filePath, data: snapshot(), dirty }); // keep unsaved work across the reload
     toast('กำลังโหลดเวอร์ชัน ' + latest + '...');
     setTimeout(() => api.reloadUI(), 300);

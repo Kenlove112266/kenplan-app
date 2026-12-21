@@ -1,5 +1,5 @@
 {
- "version": "1.8.1",
+ "version": "1.8.2",
  "minShell": 2,
  "files": [
   "core.js",
@@ -26,5 +26,5 @@
   "views5.js",
   "views6.js"
  ],
- "notes": "แก้วันเสร็จใน Master Schedule/Task Board ที่แสดงเร็วไป 1 วัน"
+ "notes": "แก้หน้าอัปเดตเด้งซ้ำ + ติดตั้งไฟล์อัปเดตแบบตรวจสอบครบ"
 }
