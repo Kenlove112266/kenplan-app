@@ -202,7 +202,9 @@
         lx = x2 + 5;
       }
       if (S.dl && t.deadline) { const dx = X(KP.dn(t.deadline) + 1); out.push('<polygon points="' + f(dx - 4) + ',' + (y + 1) + ' ' + f(dx + 4) + ',' + (y + 1) + ' ' + dx + ',' + (y + 7) + '" fill="' + (t._late ? CR : '#16a34a') + '"/>'); }
-      if (o.labels) out.push('<text x="' + f(lx) + '" y="' + ty(y) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (isC(t) && !t._sum ? CR : t._sum ? '#0f172a' : '#334155') + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(t.name) + '</text>');
+      // a name that would run off the right edge of the page goes on the left of its bar instead
+      let anc = ''; if (o.labels && lx + t.name.length * fs * .56 > W - 4) { lx = (t._ms ? x1 - fs * .6 - 4 : x1 - 6); anc = ' text-anchor="end"'; }
+      if (o.labels) out.push('<text x="' + f(lx) + '"' + anc + ' y="' + ty(y) + '" style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" fill="' + (isC(t) && !t._sum ? CR : t._sum ? '#0f172a' : '#334155') + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(t.name) + '</text>');
     }
     const xd = X(KP.dn(p.dataDate));
     if (S.dd && xd > tw && xd < W) out.push('<line x1="' + xd + '" y1="' + hh + '" x2="' + xd + '" y2="' + H + '" stroke="' + DD + '" stroke-width="1.4" stroke-dasharray="5 3"/><rect x="' + f(xd - fs * 2.6) + '" y="' + f(hh - fs * 1.25) + '" width="' + f(fs * 5.2) + '" height="' + f(fs * 1.25) + '" rx="' + f(fs * .6) + '" fill="' + DD + '"/><text x="' + xd + '" y="' + f(hh - fs * .3) + '" fill="#fff" font-size="' + f(fs * .78) + '" font-weight="700" text-anchor="middle">Data Date</text>');
@@ -250,7 +252,9 @@
     if (v.labels === '1' && fit) { const d1max = d1 + Math.ceil((d1 - d0) * .35); for (let it = 0; it < 4; it++) {
       const pxt = Math.max(1.6, (cwb * fit - twS) / (d1 - d0)); let need = d1;
       for (const i of rows) { const t = p.tasks[i]; if (i < 0 || !t) continue; need = Math.max(need, t._ef + 1 + (t.name.length * FS * .55 + 14) / pxt); }
-      d1 = Math.min(d1max, Math.ceil(need));
+      // never let the room for names push the timeline onto an extra page: names near the edge are drawn left of their bars
+      const d1fit = d0 + Math.floor((cwb * fit - twS) / 1.6);
+      d1 = Math.max(d1, Math.min(d1max, Math.ceil(need), d1fit));
     } }
     const days = d1 - d0;
     // with few rows the content is enlarged; if that would push the timeline onto an extra page, enlarge less (never below 100%)
