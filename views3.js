@@ -281,6 +281,10 @@
     if (v.sign === 'last') html += (pageWrap(brandHead('การรับรองแผนงาน') + '<p style="margin:30px 0 60px;font-size:13px">แผนงานฉบับนี้จัดทำ ณ Data Date ' + FD(p.dataDate) + ' ประกอบด้วย ' + leaves().length + ' งาน ระยะเวลา ' + F(p._r.start) + ' – ' + F(p._r.finish) + '</p>' + signBlock()));
     return { html, n: n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0), pw, land };
     }
+    // header/footer: a text typed for one project must not appear on another project's printout; untouched texts are rebuilt each time (fresh Data Date / print date)
+    const autoHdr = p.name, autoFtr = 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today();
+    const hdr0 = (U.pHeader && U.pHeaderFor === p.name) ? U.pHeader : autoHdr;
+    const ftr0 = (U.pFooter && U.pFooterFor === p.name) ? U.pFooter : autoFtr;
     const sel = (n, opts, cur) => '<select name="' + n + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
     const form = '<div class="form" style="grid-template-columns:1fr 1fr">' +
       '<label>ขนาดกระดาษ' + sel('paper', Object.keys(PAPER).map(k => [k, k]), U.pPaper || 'A3') + '</label>' +
@@ -289,8 +293,8 @@
       '<label>พอดีกระดาษ (กว้าง)' + sel('fit', [['1', '1 หน้า'], ['2', '2 หน้า'], ['3', '3 หน้า'], ['0', 'ตามมาตราส่วนหน้าจอ']], '1') + '</label>' +
       '<label>แถวที่พิมพ์' + sel('rows', [['all', 'ทุกงาน'], ['view', 'ตามที่แสดง (ตัวกรอง/ยุบ)']], 'all') + '</label>' +
 
-      '<label class="w2">หัวกระดาษ<input name="header" value="' + esc(U.pHeader || p.name) + '"></label>' +
-      '<label class="w2">ท้ายกระดาษ (ซ้าย)<input name="footer" value="' + esc(U.pFooter || 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today()) + '"></label>' +
+      '<label class="w2">หัวกระดาษ<input name="header" value="' + esc(hdr0) + '"></label>' +
+      '<label class="w2">ท้ายกระดาษ (ซ้าย)<input name="footer" value="' + esc(ftr0) + '"></label>' +
       '<label>หน้าปก' + sel('cover', [['', 'ไม่มี'], ['exec', 'สรุปผู้บริหาร']], U.pCover || '') + '</label>' +
       '<label>ช่องลงนาม' + sel('sign', [['', 'ไม่มี'], ['last', 'หน้าสุดท้าย'], ['all', 'ทุกหน้า']], U.pSign || '') + '</label>' +
       '<label class="w2">คำอธิบายสัญลักษณ์ท้ายหน้า' + sel('legend', [['1', 'แสดง'], ['0', 'ไม่แสดง']], '1') + '</label>' +
@@ -372,7 +376,7 @@
     const v = cur && cur.v;
     el.style.display = 'none'; el.innerHTML = '';
     if (!ok || !v) { Object.keys(br).forEach(k => delete br[k]); Object.assign(br, orig); return; }
-    Object.assign(U, { pPaper: v.paper, pOrient: v.orient, pHeader: v.header, pFooter: v.footer, pCover: v.cover, pSign: v.sign }); K.saveUI();
+    Object.assign(U, { pPaper: v.paper, pOrient: v.orient, pHeader: v.header !== autoHdr ? v.header : '', pHeaderFor: p.name, pFooter: v.footer !== autoFtr ? v.footer : '', pFooterFor: p.name, pCover: v.cover, pSign: v.sign }); K.saveUI();
     K.setDirty(true);
     $('#printArea').innerHTML = cur.html;
     const n = cur.n;
