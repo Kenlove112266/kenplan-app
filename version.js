@@ -1,1 +1,1 @@
-window.KP_UI_VERSION = '1.9.0';
+window.KP_UI_VERSION = '1.9.1';

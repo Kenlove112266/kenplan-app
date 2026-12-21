@@ -25,15 +25,25 @@
     const L = (list || leaves(p)).filter(t => !t._sum), W = weigher(p, mode);
     let tot = 0; for (const t of L) tot += W.w(t);
     const dd = KP.dn(p.dataDate);
-    const base = d => { if (!tot) return 0; let s = 0; for (const t of L) { const sp = blSpan(t) || [t._es, t._ef]; s += W.w(t) * frac(d, sp[0], sp[1]); } return s / tot * 100; };
-    const plan = d => { if (!tot) return 0; let s = 0; for (const t of L) s += W.w(t) * frac(d, t._es, t._ef); return s / tot * 100; };
+    // cumulative curves are pre-summed per day once (fast even for thousands of tasks and years of days)
+    let lo = Infinity, hi = -Infinity;
+    for (const t of L) { const sp = blSpan(t) || [t._es, t._ef]; lo = Math.min(lo, sp[0], t._es, dd); hi = Math.max(hi, sp[1], t._ef, dd); }
+    if (!isFinite(lo)) { lo = dd; hi = dd; }
+    const n = hi - lo + 2, B = new Float64Array(n), Pl = new Float64Array(n), Fo = new Float64Array(n); let foConst = 0;
+    const spread = (A, a, b, w) => { if (b < a) b = a; const inc = w / (b - a + 1); for (let d = a; d <= b; d++) A[d - lo] += inc; };
+    for (const t of L) {
+      const w = W.w(t); if (!w) continue; const sp = blSpan(t) || [t._es, t._ef];
+      spread(B, sp[0], sp[1], w); spread(Pl, t._es, t._ef, w);
+      const pc = Math.min(1, (+t.pct || 0) / 100); foConst += w * pc;
+      if (pc < 1) { const s0 = Math.max(t._es, dd); spread(Fo, s0, Math.max(s0, t._ef), w * (1 - pc)); }
+    }
+    for (let i = 1; i < n; i++) { B[i] += B[i - 1]; Pl[i] += Pl[i - 1]; Fo[i] += Fo[i - 1]; }
+    const at = (A, d) => d < lo ? 0 : A[Math.min(n - 1, d - lo)];
+    const base = d => tot ? at(B, d) / tot * 100 : 0;
+    const plan = d => tot ? at(Pl, d) / tot * 100 : 0;
+    const fore = d => tot ? (foConst + at(Fo, d)) / tot * 100 : 0;
     const earned = () => { if (!tot) return 0; let s = 0; for (const t of L) s += W.w(t) * (+t.pct || 0) / 100; return s / tot * 100; };
     // forecast after the data date: done part now + remaining part spread over the current (re-planned) dates
-    const fore = d => {
-      if (!tot) return 0; let s = 0;
-      for (const t of L) { const pc = (+t.pct || 0) / 100; const s0 = Math.max(t._es, dd); s += W.w(t) * (pc + (1 - pc) * (pc >= 1 ? 0 : frac(d, s0, Math.max(s0, t._ef)))); }
-      return s / tot * 100;
-    };
     // actual history: snapshots (re-weighted when they hold per-task progress) + today's earned value
     const act = [[p._r.start - 1, 0]];
     for (const sn of (p.snapshots || [])) {
@@ -93,7 +103,7 @@
     }
     return { rows: out, late };
   }
-  function buildMaster(o, Wavail, print) {
+  function buildMaster(o, Wavail, print, vis) { // vis = {r0, r1}: on screen only the rows near the view are drawn
     const p = P(), T = p.tasks; const cv = curves(p, o.weight);
     const { rows, late } = msRows(p, o);
     const dd = cv.dd, cut = KP.dn(o.cut) || dd, today = KP.todayDn();
@@ -128,17 +138,18 @@
     rows.forEach((i, r) => {
       const t = T[i], y = y0 + r * rh;
       if (t.level === 1 && t._sum) gi++;
+      if (vis && (r < vis.r0 || r >= vis.r1)) return;
       if (t._sum) out.push('<rect x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="' + G[(gi + 8) % 8] + '" opacity="' + (print ? .08 : .10) + '"/>');
       else if (r % 2) out.push('<rect x="0" y="' + y + '" width="' + tw + '" height="' + rh + '" fill="' + pal.panel2 + '" opacity=".5"/>');
       const ty = y + rh / 2 + 4, ink = t._crit && !t._sum ? pal.crit : pal.ink;
       out.push('<text x="6" y="' + ty + '" fill="' + pal.ink3 + '" font-size="' + (fs - 1) + '">' + esc(wbs[t.uid] || '') + '</text>');
       const nm = (t.name || ''); const maxc = Math.floor((250 - 10 - (t.level - 1) * 12) / (fs * .58));
-      out.push('<text x="' + (34 + 4 + (t.level - 1) * 12) + '" y="' + ty + '" fill="' + ink + '"' + (t._sum ? ' font-weight="700"' : '') + '><title>' + esc(nm) + '</title>' + esc(nm.length > maxc ? nm.slice(0, maxc - 1) + '…' : nm) + '</text>');
+      out.push('<text x="' + (34 + 4 + (t.level - 1) * 12) + '" y="' + ty + '" fill="' + ink + '"' + (t._sum ? ' font-weight="700"' : '') + '>' + esc(nm.length > maxc ? nm.slice(0, maxc - 1) + '…' : nm) + '</text>');
       out.push('<text x="' + (284 + 40) + '" y="' + ty + '" fill="' + pal.ink2 + '" text-anchor="end">' + (t._ms ? 0 : t._d) + '</text>');
       out.push('<text x="' + (330 + 2) + '" y="' + ty + '" fill="' + pal.ink2 + '" font-size="' + (fs - 1) + '">' + esc(F(t._es)) + '</text><text x="' + (408 + 2) + '" y="' + ty + '" fill="' + pal.ink2 + '" font-size="' + (fs - 1) + '">' + esc(F(t._ef)) + '</text>');
       // bars
       const x1 = X(t._es), x2 = Math.max(x1 + 2, X(t._ef + 1)), by = y + 5, bh = rh - 10;
-      const tip = '<title>' + esc((t.code ? t.code + ' ' : '') + t.name + ' · ' + F(t._es) + ' – ' + F(t._ef) + ' · ' + (+t.pct || 0) + '%') + '</title>';
+      const tip = ''; // hover text comes from one listener on the view (keeps the drawing small for big plans)
       if (o.bl && !t._sum && !t._ms) { const s = blSpan(t); if (s) out.push('<rect x="' + X(s[0]) + '" y="' + (by + bh + 1) + '" width="' + Math.max(2, X(s[1] + 1) - X(s[0])) + '" height="2.5" fill="#f59e0b" opacity=".85"/>'); }
       if (t._sum) { const c = G[(gi + 8) % 8]; out.push('<g>' + tip + '<rect x="' + x1 + '" y="' + (by + 2) + '" width="' + (x2 - x1) + '" height="4" fill="' + c + '"/><path d="M' + x1 + ' ' + (by + 2) + 'v9l5-5zM' + x2 + ' ' + (by + 2) + 'v9l-5-5z" fill="' + c + '"/></g>'); }
       else if (t._ms) { const cxm = x1, cy = y + rh / 2, s = 6; out.push('<g>' + tip + '<path d="M' + cxm + ' ' + (cy - s) + 'l' + s + ' ' + s + 'l-' + s + ' ' + s + 'l-' + s + '-' + s + 'z" fill="' + (+t.pct >= 100 ? '#64748b' : t._crit ? pal.crit : pal.ms) + '"/><text x="' + (cxm + 9) + '" y="' + (cy + 4) + '" fill="' + pal.ink2 + '" font-size="' + (fs - 1.5) + '">' + esc(F(t._es)) + '</text></g>'); }
@@ -226,9 +237,12 @@
       '<span class="mut" id="msSum"></span></div><div class="mswrap" id="msWrap"></div>';
     const wrap = $('#msWrap');
     $('#msLvl').value = o.lvl; $('#msScale').value = o.scale; $('#msW').value = o.weight;
+    let vis = null;
     const draw = () => {
-      const r = buildMaster(o, wrap.clientWidth - 4, false);
-      wrap.innerHTML = r.svg;
+      const top = wrap.scrollTop, left = wrap.scrollLeft, first = Math.max(0, Math.floor((top - 46) / 22));
+      vis = { r0: Math.max(0, first - 80), r1: first + Math.ceil(wrap.clientHeight / 22) + 80 };
+      const r = buildMaster(o, wrap.clientWidth - 4, false, vis);
+      wrap.innerHTML = r.svg; wrap.scrollTop = top; wrap.scrollLeft = left;
       const c = r.cv, dd = c.dd;
       $('#msSum').innerHTML = 'ณ ' + esc(F(KP.dn(o.cut) || dd)) + ' · แผน (Baseline) <b style="color:#f59e0b">' + pc1(c.base(KP.dn(o.cut) || dd)) + '</b> · จริง <b style="color:#22c55e">' + pc1(c.earned()) + '</b> · ' + r.rows + ' แถว';
     };
@@ -239,6 +253,9 @@
     $('#msW').onchange = e => { o.weight = e.target.value; K.EXT.master(); K.saveUI(); };
     $('#msCut').onchange = e => { o.cut = e.target.value === p.dataDate ? '' : e.target.value; save(); };
     $('#msTgt').onchange = e => { o.target = e.target.value; save(); };
+    let rq = 0; wrap.onscroll = () => { const first = Math.floor((wrap.scrollTop - 46) / 22), last = first + Math.ceil(wrap.clientHeight / 22); if (vis && (first < vis.r0 + 20 && vis.r0 > 0 || last > vis.r1 - 20)) { cancelAnimationFrame(rq); rq = requestAnimationFrame(draw); } };
+    const rowsC = msRows(p, o).rows;
+    wrap.onmousemove = e => { const svg = wrap.querySelector('svg'); if (!svg) return; const rr = svg.getBoundingClientRect(); const rows = rowsC; const t = p.tasks[rows[Math.floor((e.clientY - rr.top - 46) / 22)]]; const s = t ? (t.code ? t.code + ' ' : '') + t.name + ' · ' + F(t._es) + ' – ' + F(t._ef) + ' · ' + (+t.pct || 0) + '%' : ''; if (wrap.title !== s) wrap.title = s; };
     wrap.ondblclick = e => { const svg = wrap.querySelector('svg'); if (!svg) return; const rr = svg.getBoundingClientRect(); const y = e.clientY - rr.top - 46; const { rows } = msRows(p, o); const i = rows[Math.floor(y / 22)]; if (i != null) { K.go('act'); K.selectTask(p.tasks[i].uid); } };
     draw();
     $('#msPdf').onclick = () => masterPDF();

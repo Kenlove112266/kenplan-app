@@ -270,7 +270,7 @@
       const showTable = hi === 0, startX = hi * cwb;
       const dA = showTable ? d0 : d0 + Math.floor((startX - twS) / px), dB = Math.min(d1, d0 + Math.ceil(((hi + 1) * cwb - twS) / px));
       if (dA >= d1) continue;
-      pages.push({ svg: renderSVG({ rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, fs: FS, labels: v.labels === '1', k, show }), vi, hi });
+      pages.push({ spec: { rows, r0, r1, d0: dA, d1: Math.max(dA + 1, dB), px, cols, showTable, rh, fs: FS, labels: v.labels === '1', k, show }, vi, hi }); // drawn on demand (preview draws only the pages on screen)
     }
     const n = pages.length;
     const chip = (bg, t, st) => '<span style="display:inline-flex;align-items:center;gap:5px"><i style="display:inline-block;width:18px;height:8px;border-radius:3px;background:' + bg + (st || '') + '"></i>' + t + '</span>';
@@ -281,13 +281,15 @@
     const legend = v.legend === '1' ? '<span style="display:inline-flex;gap:12px;align-items:center;font-size:9.5px;color:#334155">' + grpLegend + (show.crit ? chip('#e11d48', 'วิกฤต') : '') + (show.done ? chip('repeating-linear-gradient(45deg,#475569 0 3px,#94a3b8 3px 5px)', 'ส่วนที่เสร็จ') : '') + (show.bl ? chip('#f59e0b', 'Baseline', ';height:3px') : '') + (show.ms ? '<span><span style="color:#f59e0b">◆</span> Milestone</span>' : '') + (show.dd ? '<span><span style="color:#e11d48;font-weight:700">┆</span> Data Date</span>' : '') + '</span>' : '';
     let html = '<style>@page{size:' + v.paper + ' ' + (land ? 'landscape' : 'portrait') + ';margin:0}</style>' + pages.map((pg, k) => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + M + 'px;box-sizing:border-box;font-family:inherit;color:#1b2438;background:#fff">' +
       '<div style="height:' + headH + 'px;display:flex;gap:12px;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1e3a8a,#2563eb 60%,#7c3aed);color:#fff;border-radius:8px;padding:0 14px;margin-bottom:6px">' + (br.logo ? '<img src="' + br.logo + '" style="height:' + (headH - 10) + 'px;max-width:150px;object-fit:contain">' : '') + '<div style="flex:1;line-height:1.25">' + (br.company ? '<div style="font-size:10px;color:#c7d2fe">' + esc(br.company) + '</div>' : '') + '<b style="font-size:16px">' + esc(v.header) + '</b></div><span style="font-size:11px;color:#e0e7ff;text-align:right">เริ่ม <b>' + F(p._r.start) + '</b> · เสร็จ <b>' + F(p._r.finish) + '</b><br>ความก้าวหน้า <b style="font-size:14px;color:#fde68a">' + p._r.pct.toFixed(1) + '%</b></span></div>' +
-      '<div style="height:' + chh + 'px;overflow:hidden">' + pg.svg + '</div>' +
+      '<div style="height:' + chh + 'px;overflow:hidden" class="pgx" data-pg="' + k + '"></div>' +
       (v.sign === 'all' ? '<div style="height:' + signH + 'px">' + signBlock() + '</div>' : '') +
       '<div style="height:' + (footH - (v.sign === 'all' ? signH : 0) - 6) + 'px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #d9dfea;margin-top:6px;font-size:9.5px;color:#56627c"><span>' + esc(v.footer) + '</span>' + legend + '<span>หน้า ' + (k + 1 + (v.cover ? 1 : 0)) + ' / ' + (n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0)) + (pagesH > 1 ? ' (แถว ' + (pg.vi + 1) + ', ช่วงเวลา ' + (pg.hi + 1) + ')' : '') + '</span></div></div>').join('');
     const pageWrap = inner => '<div class="pp" style="width:' + pw + 'px;height:' + ph + 'px;padding:' + (M + 8) + 'px;box-sizing:border-box;color:#1b2438;background:#fff"><div class="rep" style="max-width:none;padding:0;border-radius:0;zoom:' + Math.min(1.3, pw / 1150, (ph - 2 * M - 16) / 980).toFixed(3) + '">' + inner + '</div></div>';
     if (v.cover) html = html.replace('</style>', '</style>' + pageWrap(execHTML()));
     if (v.sign === 'last') html += (pageWrap(brandHead('การรับรองแผนงาน') + '<p style="margin:30px 0 60px;font-size:13px">แผนงานฉบับนี้จัดทำ ณ Data Date ' + FD(p.dataDate) + ' ประกอบด้วย ' + leaves().length + ' งาน ระยะเวลา ' + F(p._r.start) + ' – ' + F(p._r.finish) + '</p>' + signBlock()));
-    return { html, n: n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0), pw, land };
+    const svgAt = k => pages[k] ? (pages[k].svg || (pages[k].svg = renderSVG(pages[k].spec))) : '';
+    const full = () => html.replace(/(<div style="height:\d+px;overflow:hidden" class="pgx" data-pg="(\d+)">)(<\/div>)/g, (m, a, k, b) => a + svgAt(+k) + b);
+    return { html, n: n + (v.cover ? 1 : 0) + (v.sign === 'last' ? 1 : 0), pw, land, svgAt, full };
     }
     // header/footer: a text typed for one project must not appear on another project's printout; untouched texts are rebuilt each time (fresh Data Date / print date)
     const autoHdr = p.name, autoFtr = 'Data Date ' + FD(p.dataDate) + ' · พิมพ์ ' + today();
@@ -342,6 +344,10 @@
       const t0 = performance.now(); const st = view.scrollTop / Math.max(1, view.scrollHeight);
       cur = build(v); cur.v = v;
       inn.innerHTML = cur.html; if (!z) fitZ(); else zoomTxt(); view.scrollTop = st * view.scrollHeight;
+      // draw only the pages that come into view (a big plan can have hundreds of pages)
+      if (render.io) render.io.disconnect();
+      const c0 = cur; render.io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !e.target.firstChild) e.target.innerHTML = c0.svgAt(+e.target.dataset.pg); }), { root: view, rootMargin: '1200px 0px' });
+      inn.querySelectorAll('.pgx').forEach(x => render.io.observe(x));
       const nl = T.filter((t, i) => !isSum(i) && incA[i]).length, al = T.filter((t, i) => !isSum(i)).length;
       el.querySelector('#pdInfo').textContent = (cur.empty ? 'ยังไม่ได้เลือกงาน' : cur.n + ' หน้า') + ' · ' + v.paper + ' ' + (cur.land ? 'แนวนอน' : 'แนวตั้ง') + ' · ' + nl + '/' + al + ' งาน';
       el.querySelector('#pdBusy').textContent = ''; render.ms = performance.now() - t0;
@@ -386,7 +392,8 @@
     if (!ok || !v) { Object.keys(br).forEach(k => delete br[k]); Object.assign(br, orig); return; }
     Object.assign(U, { pPaper: v.paper, pOrient: v.orient, pHeader: v.header !== autoHdr ? v.header : '', pHeaderFor: p.name, pFooter: v.footer !== autoFtr ? v.footer : '', pFooterFor: p.name, pCover: v.cover, pSign: v.sign }); K.saveUI();
     K.setDirty(true);
-    $('#printArea').innerHTML = cur.html;
+    if (render.io) render.io.disconnect();
+    $('#printArea').innerHTML = cur.full();
     const n = cur.n;
     document.body.classList.add('printing');
     await new Promise(r => setTimeout(r, 120));

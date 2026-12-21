@@ -1,5 +1,5 @@
 {
- "version": "1.9.0",
+ "version": "1.9.1",
  "minShell": 2,
  "files": [
   "core.js",
@@ -27,5 +27,5 @@
   "views5.js",
   "views6.js"
  ],
- "notes": "เข้าโปรแกรมด้วย ID + เจ้าของสร้าง ID ได้ + 1 ID ต่อ 1 เครื่อง"
+ "notes": "เร็วขึ้น: Master Schedule 10 เท่า, ตัวอย่าง PDF 5 เท่า, การเงิน 4 เท่า (แผนใหญ่)"
 }
