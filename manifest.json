@@ -1,5 +1,5 @@
 {
- "version": "1.8.0",
+ "version": "1.8.1",
  "minShell": 2,
  "files": [
   "core.js",
@@ -26,5 +26,5 @@
   "views5.js",
   "views6.js"
  ],
- "notes": "Master Schedule (Gantt+S-Curve+ตาราง%), การเงิน/ใบเบิกงวด IPC/VO, Task Board, เทมเพลตบ้าน 2 ชั้น, ลากไฟล์มาวาง"
+ "notes": "แก้วันเสร็จใน Master Schedule/Task Board ที่แสดงเร็วไป 1 วัน"
 }
