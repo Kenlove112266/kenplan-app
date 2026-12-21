@@ -1058,7 +1058,7 @@
       { t: 'เปิดไฟล์ Microsoft Project (.mpp)...', f: () => openDlg('mpp') }, { t: 'นำเข้า Microsoft Project XML...', f: () => openDlg('xml') }, { t: 'นำเข้างานจาก Excel / CSV / BOQ...', f: () => KPV.importDialog() }, { t: 'นำเข้า Primavera P6 XER...', f: () => openDlg('xer') }, '-',
       { t: 'ส่งออก Microsoft Project XML...', f: exportXML }, { t: 'ส่งออก Excel (.xlsx) พร้อม Gantt...', f: exportXLSX }, { t: 'ส่งออก CSV...', f: exportCSV }, { t: 'ส่งออก PDF (ตั้งหน้ากระดาษ)...', f: exportPDF }, { t: 'ส่งออกภาพ Gantt (PNG)...', f: exportPNG }, '-', { t: 'พิมพ์...', s: 'Ctrl+P', f: printGantt }, '-', { t: 'เผยแพร่ขึ้นเว็บ (GitHub)', f: () => KPV.publishWeb(false) }, { t: 'ตั้งค่าการเผยแพร่เว็บ...', f: () => KPV.webSettings() }, '-',
       { h: 'ไฟล์ล่าสุด' }, ...recentCache.slice(0, 6).map(p => ({ t: p.split(/[\\/]/).pop(), f: () => openPath(p) })), '-',
-      { t: 'เปิดโครงการตัวอย่าง', f: openSample }, { t: 'ออก', s: 'Alt+F4', f: () => window.close() }
+      { t: 'เปิดโครงการตัวอย่าง', f: openSample }, ...(window.KPL && KPL.owner ? [{ t: '👤 สร้าง ID ผู้ใช้...', f: () => KPL.admin() }] : []), ...(window.KPL ? [{ t: 'ออกจากระบบ', f: () => KPL.signOut() }] : []), { t: 'ออก', s: 'Alt+F4', f: () => window.close() }
     ],
     'แผนงาน': () => [
       { t: 'เพิ่มงาน', s: 'Insert', f: () => addTask() }, { t: 'เพิ่ม Milestone', f: () => addTask(true) }, { t: 'ลบงาน', s: 'Delete', f: delTasks }, '-',
