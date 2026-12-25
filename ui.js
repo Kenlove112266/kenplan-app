@@ -35,6 +35,7 @@
     usage: '<path d="M3 4h18v16H3z"/><path d="M3 9h18M9 4v16M15 4v16"/>', team: '<circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><path d="M2 19h10M12 15h10M2 15h6"/>', report: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>',
     dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3"/><circle cx="16" cy="16" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="16" cy="8" r="1.3"/><circle cx="8" cy="16" r="1.3"/>', compare: '<path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5"/>', codes: '<path d="M4 7h16M4 12h10M4 17h6"/><circle cx="18" cy="16" r="3"/>',
     master: '<path d="M3 5h7M6 10h9M9 15h6"/><path d="M3 21c5-1 9-6 18-17" stroke-dasharray="0"/>', board: '<rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="11" rx="1.2"/><rect x="17" y="4" width="4" height="7" rx="1.2"/>', money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/>', home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    look: '<circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M11 14h2M5 10l2-6h2M19 10l-2-6h-2"/>', site: '<path d="M4 17h16M6 17a6 6 0 0112 0M12 6v5M9 11V8.5M15 11V8.5"/><path d="M3 20h18"/>', cart: '<path d="M3 4h2l2.4 11h10.8L21 8H6.3"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>', cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>', clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
     present: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>',
     print: '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="6" y="14" width="12" height="7"/>', save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'
   };
@@ -112,11 +113,12 @@
     const r = fn();
     if (r === false) { undoS.pop(); return; }
     recalc();
-    if (P._r.cycle) { P = KPIO.fromNative(undoS.pop()); recalc(); toast('ไม่สามารถเชื่อมได้: เกิดความสัมพันธ์วนซ้ำ (loop)'); }
+    if (P._r.cycle) { P = keepMedia(undoS.pop()); recalc(); toast('ไม่สามารถเชื่อมได้: เกิดความสัมพันธ์วนซ้ำ (loop)'); }
     setDirty(true); renderAll();
   }
-  function undo() { if (!undoS.length) return; redoS.push(snapshot()); P = KPIO.fromNative(undoS.pop()); recalc(); setDirty(true); renderAll(); }
-  function redo() { if (!redoS.length) return; undoS.push(snapshot()); P = KPIO.fromNative(redoS.pop()); recalc(); setDirty(true); renderAll(); }
+  function keepMedia(txt) { const m = P && P._media; const q = KPIO.fromNative(txt); if (m) q._media = m; return q; }
+  function undo() { if (!undoS.length) return; redoS.push(snapshot()); P = keepMedia(undoS.pop()); recalc(); setDirty(true); renderAll(); }
+  function redo() { if (!redoS.length) return; undoS.push(snapshot()); P = keepMedia(redoS.pop()); recalc(); setDirty(true); renderAll(); }
   function recalc() { const t0 = performance.now(); KP.schedule(P); lastCalc = performance.now() - t0; }
   function setDirty(v) {
     dirty = v; if (P && P._r) renderStatus(); api.title((dirty ? '● ' : '') + (P.name || 'KenPlan') + (filePath ? ' — ' + filePath.split(/[\\/]/).pop() : '') + ' — KenPlan');
@@ -203,8 +205,9 @@
   // ---------- layout / chrome ----------
   const SIDE = [
     ['', [['dash', 'ภาพรวม', 'dash'], ['act', 'กิจกรรม', 'act'], ['master', 'Master Schedule', 'master'], ['wbs', 'WBS', 'tree'], ['board', 'Task Board', 'board'], ['net', 'Network', 'net'], ['calv', 'ปฏิทินงาน', 'calv']]],
-    ['วางแผน', [['cal', 'ปฏิทิน', 'cal'], ['base', 'Baseline', 'base'], ['codes', 'รหัส/ฟิลด์', 'codes']]],
+    ['วางแผน', [['cal', 'ปฏิทิน', 'cal'], ['look', 'Look Ahead', 'look'], ['base', 'Baseline', 'base'], ['codes', 'รหัส/ฟิลด์', 'codes']]],
     ['ทรัพยากร', [['res', 'ทรัพยากร', 'res'], ['tusage', 'Task Usage', 'usage'], ['rusage', 'Res. Usage', 'usage'], ['team', 'Team Planner', 'team'], ['evm', 'ต้นทุน/EVM', 'evm'], ['fin', 'การเงิน/เบิกงวด', 'money']]],
+    ['หน้างาน & ต้นทุน', [['site', 'บันทึกหน้างาน', 'site'], ['cost', 'รายจ่าย / วัสดุ', 'cart'], ['cash', 'Cash Flow / EVM', 'cash'], ['delay', 'ล่าช้า / EOT / ค่าปรับ', 'clock']]],
     ['วิเคราะห์', [['chk', 'ตรวจแผน', 'chk'], ['risk', 'ความเสี่ยง', 'risk'], ['whatif', 'What-if', 'whatif'], ['mc', 'Monte Carlo', 'dice'], ['cmp', 'เปรียบเทียบ', 'compare']]],
     ['', [['rep', 'รายงาน', 'report'], ['set', 'ตั้งค่า', 'gear'], ['proj', 'โครงการ', 'folder']]]
   ];
@@ -1046,7 +1049,7 @@
         '-', { h: 'ตัวกรองกำหนดเอง' }, ...(P.settings.filters || []).map((cf, k) => ({ t: cf.name, chk: filter === 'x:' + k, f: () => { filter = 'x:' + k; renderAll(); } })), { t: '+ สร้าง/แก้ไขตัวกรอง...', f: filterEditor }]),
       cols: () => { const mk = () => COLS.map(c2 => ({ t: c2.t, chk: UI.cols.includes(c2.k), keep: 1, f: () => { if (c2.k === 'name') return; if (UI.cols.includes(c2.k)) UI.cols = UI.cols.filter(x => x !== c2.k); else UI.cols = COLS.map(x => x.k).filter(k => k === c2.k || UI.cols.includes(k)); saveUI(); renderHead(); renderTable(); } })); const items = mk(); items.forEach(it => it.refresh = () => mk()[items.indexOf(it)]); popMenu(r.left, r.bottom + 4, items); },
       show: () => { const mk = () => [...[['showTimeline', 'Timeline ด้านบน'], ['tracking', 'Tracking Gantt'], ['showBL', 'แท่ง Baseline'], ['showLinks', 'เส้นความสัมพันธ์'], ['showLabels', 'ชื่องานบนแท่ง'], ['showCritical', 'เน้นเส้นทางวิกฤต (สีแดง)']].map(([k, t]) => ({ t, chk: !!UI[k], keep: 1, f: () => { UI[k] = !UI[k]; saveUI(); applyLayout(); renderTable(); drawGantt(); } })), '-', { h: 'Baseline ที่แสดง' }, ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(n => n === 0 || P.tasks.some(t => (t.bl || {})[n])).map(n => ({ t: 'Baseline ' + n, chk: (UI.blNo || 0) === n, keep: 1, f: () => { UI.blNo = n; saveUI(); renderTable(); drawGantt(); } }))]; const items = mk(); items.forEach((it, i) => { if (typeof it === 'object') it.refresh = () => mk()[i]; }); popMenu(r.left, r.bottom + 4, items); },
-      export: () => popMenu(r.left - 180, r.bottom + 4, [{ t: 'ส่งออก Microsoft Project XML', f: exportXML }, { t: 'ส่งออก Excel (.xlsx)', f: exportXLSX }, { t: 'ส่งออก CSV', f: exportCSV }, { t: 'ส่งออก PDF...', f: exportPDF }, { t: 'พิมพ์...', f: printGantt }, { t: 'ส่งออกภาพ Gantt (PNG)', f: exportPNG }])
+      export: () => popMenu(r.left - 180, r.bottom + 4, [{ t: 'ส่งออก Microsoft Project XML', f: exportXML }, { t: 'ส่งออก Primavera P6 (XML / XER)', f: () => KPV.exportP6() }, { t: 'ส่งออก Excel (.xlsx)', f: exportXLSX }, { t: 'ส่งออก CSV', f: exportCSV }, { t: 'ส่งออก PDF...', f: exportPDF }, { t: 'พิมพ์...', f: printGantt }, { t: 'ส่งออกภาพ Gantt (PNG)', f: exportPNG }])
     };
     (M[c] || (() => { }))();
   }
@@ -1056,7 +1059,7 @@
     'ไฟล์': () => [
       { t: 'ใหม่', s: 'Ctrl+N', f: newFile }, { t: 'ใหม่จากเทมเพลต: บ้าน 2 ชั้น', f: () => KPV.houseTemplate() }, { t: 'เปิด...', s: 'Ctrl+O', f: () => openDlg('any') }, { t: 'บันทึก', s: 'Ctrl+S', f: () => saveFile() }, { t: 'บันทึกเป็น...', s: 'Ctrl+Shift+S', f: () => saveFile(true) }, '-',
       { t: 'เปิดไฟล์ Microsoft Project (.mpp)...', f: () => openDlg('mpp') }, { t: 'นำเข้า Microsoft Project XML...', f: () => openDlg('xml') }, { t: 'นำเข้างานจาก Excel / CSV / BOQ...', f: () => KPV.importDialog() }, { t: 'นำเข้า Primavera P6 XER...', f: () => openDlg('xer') }, '-',
-      { t: 'ส่งออก Microsoft Project XML...', f: exportXML }, { t: 'ส่งออก Excel (.xlsx) พร้อม Gantt...', f: exportXLSX }, { t: 'ส่งออก CSV...', f: exportCSV }, { t: 'ส่งออก PDF (ตั้งหน้ากระดาษ)...', f: exportPDF }, { t: 'ส่งออกภาพ Gantt (PNG)...', f: exportPNG }, '-', { t: 'พิมพ์...', s: 'Ctrl+P', f: printGantt }, '-', { t: 'เผยแพร่ขึ้นเว็บ (GitHub)', f: () => KPV.publishWeb(false) }, { t: 'ตั้งค่าการเผยแพร่เว็บ...', f: () => KPV.webSettings() }, '-',
+      { t: 'ส่งออก Microsoft Project XML...', f: exportXML }, { t: 'ส่งออก Primavera P6 (XML / XER)...', f: () => KPV.exportP6() }, { t: 'ส่งออก Excel (.xlsx) พร้อม Gantt...', f: exportXLSX }, { t: 'ส่งออก CSV...', f: exportCSV }, { t: 'ส่งออก PDF (ตั้งหน้ากระดาษ)...', f: exportPDF }, { t: 'ส่งออกภาพ Gantt (PNG)...', f: exportPNG }, '-', { t: 'พิมพ์...', s: 'Ctrl+P', f: printGantt }, '-', { t: 'เผยแพร่ขึ้นเว็บ (GitHub)', f: () => KPV.publishWeb(false) }, { t: 'ตั้งค่าการเผยแพร่เว็บ...', f: () => KPV.webSettings() }, '-',
       { h: 'ไฟล์ล่าสุด' }, ...recentCache.slice(0, 6).map(p => ({ t: p.split(/[\\/]/).pop(), f: () => openPath(p) })), '-',
       { t: 'เปิดโครงการตัวอย่าง', f: openSample }, ...(window.KPL && KPL.owner ? [{ t: '👤 สร้าง ID ผู้ใช้...', f: () => KPL.admin() }] : []), ...(window.KPL ? [{ t: 'ออกจากระบบ', f: () => KPL.signOut() }] : []), { t: 'ออก', s: 'Alt+F4', f: () => window.close() }
     ],
@@ -1122,7 +1125,7 @@
   }
   const safeName = s => (s || 'project').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   async function saveFile(as) {
-    const r = await api.save({ path: as ? null : filePath, text: KPIO.toNative(P), defaultName: safeName(P.name) + '.kenplan', kind: 'kenplan' });
+    const r = await api.save({ path: as ? null : filePath, text: KPIO.toNative(P, true), defaultName: safeName(P.name) + '.kenplan', kind: 'kenplan' });
     if (r) {
       filePath = r.path; setDirty(false); renderStatus();
       let msg = 'บันทึกแล้ว: ' + r.name;
@@ -1291,6 +1294,7 @@
       '<div class="grid2"><div class="box"><h3>S-Curve ความก้าวหน้าสะสม</h3><canvas class="chart" id="sc"></canvas><div class="legend"><span><i style="background:' + C.bl + '"></i>Baseline</span><span><i style="background:' + C.acc2 + '"></i>แผนปัจจุบัน</span><span><i style="background:' + C.ok + '"></i>ผลงานจริง (Snapshot)</span></div></div>' +
       '<div class="box"><h3>ความก้าวหน้าตามหมวดงาน</h3><div class="bars">' + groups.map(t => { const pl = groupPlan(t, dd); return '<div class="row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.name) + '</span><div class="trk" title="แผน ' + pl.toFixed(0) + '%"><b style="width:' + t.pct + '%"></b><i style="left:' + pl + '%"></i></div><span style="text-align:right">' + Math.round(t.pct) + '%</span></div>'; }).join('') + '</div><div class="legend"><span><i style="background:linear-gradient(90deg,var(--acc),#8b5cf6)"></i>ผลงานจริง</span><span><i style="background:' + C.bl + ';width:3px;height:12px"></i>แผน ณ Data Date</span></div></div></div>' +
       '<div class="box"><h3>งานที่ต้องเริ่ม/ดำเนินการใน 3 สัปดาห์ข้างหน้า</h3><table class="dt"><tr><th>รหัส</th><th>ชื่องาน</th><th>เริ่ม</th><th>เสร็จ</th><th>%</th><th>Float</th><th></th></tr>' + up.map(t => '<tr class="click" data-sel="' + t.uid + '"><td>' + esc(t.code) + '</td><td>' + esc(t.name) + '</td><td>' + F(t._es) + '</td><td>' + F(t._ef) + '</td><td>' + t.pct + '%</td><td class="' + (t._tf < 0 ? 'neg' : '') + '">' + t._tf + '</td><td>' + (t._crit ? '<span class="tag bad">วิกฤต</span>' : '') + '</td></tr>').join('') + '</table></div>';
+    if (window.KPV && KPV.dashExtra) { try { const c = OV.querySelector('.cards'); if (c) c.insertAdjacentHTML('afterend', KPV.dashExtra({ act: r.pct, plan: plannedNow })); } catch (e) { console.error(e); } }
     if (window.KPV && KPV.historyHTML) { OV.insertAdjacentHTML('beforeend', KPV.historyHTML()); KPV.bindHistory(OV); }
     drawCurve($('#sc'));
   }
@@ -1534,7 +1538,7 @@
   // ---------- command palette ----------
   const PCMDS = () => [
     ['เพิ่มงาน', () => addTask()], ['เพิ่ม Milestone', () => addTask(true)], ['บันทึก', () => saveFile()], ['เปิดไฟล์', () => openDlg('any')], ['เปิดไฟล์ Microsoft Project (.mpp)', () => openDlg('mpp')], ['นำเข้า Microsoft Project XML', () => openDlg('xml')], ['นำเข้า Primavera P6 XER', () => openDlg('xer')],
-    ['ส่งออก Microsoft Project XML', exportXML], ['ส่งออก Excel', exportXLSX], ['ส่งออก CSV', exportCSV], ['ส่งออก PDF', exportPDF], ['พิมพ์', printGantt], ['Network Diagram', () => go('net')], ['Team Planner', () => go('team')], ['Resource Usage', () => go('rusage')], ['Task Usage', () => go('tusage')], ['ปฏิทินงาน', () => go('calv')], ['รายงาน', () => go('rep')], ['เผยแพร่ขึ้นเว็บ', () => KPV.publishWeb(false)], ['ตั้งค่าเผยแพร่เว็บ (GitHub)', () => KPV.webSettings()], ['โหมดนำเสนอ', () => KPV.presOpen()], ['สรุปผู้บริหาร', () => go('rep')], ['Monte Carlo', () => go('mc')], ['เปรียบเทียบแผน', () => go('cmp')], ['รหัสงานและฟิลด์', () => go('codes')], ['เกลี่ยทรัพยากร', () => KPV.levelDialog()], ['กำหนด Baseline', () => setBaseline()], ['บันทึก Snapshot ความก้าวหน้า', () => KPV.takeSnapshot()], ['นำเข้างานจาก Excel', () => KPV.importDialog()], ['เพิ่มงานทำซ้ำ', recurringTask], ['ตัวกรองกำหนดเอง', filterEditor], ['ตั้ง Data Date', setDataDate], ['คำนวณแผนใหม่ (F9)', f9],
+    ['ส่งออก Microsoft Project XML', exportXML], ['ส่งออก Primavera P6 (XML / XER)', () => KPV.exportP6()], ['Look Ahead', () => go('look')], ['บันทึกหน้างาน / สภาพอากาศ / รูปถ่าย', () => go('site')], ['รายจ่าย / วัสดุ / จัดซื้อ', () => go('cost')], ['Cash Flow / EVM', () => go('cash')], ['ความล่าช้า / EOT / ค่าปรับ', () => go('delay')], ['ส่งออก Excel', exportXLSX], ['ส่งออก CSV', exportCSV], ['ส่งออก PDF', exportPDF], ['พิมพ์', printGantt], ['Network Diagram', () => go('net')], ['Team Planner', () => go('team')], ['Resource Usage', () => go('rusage')], ['Task Usage', () => go('tusage')], ['ปฏิทินงาน', () => go('calv')], ['รายงาน', () => go('rep')], ['เผยแพร่ขึ้นเว็บ', () => KPV.publishWeb(false)], ['ตั้งค่าเผยแพร่เว็บ (GitHub)', () => KPV.webSettings()], ['โหมดนำเสนอ', () => KPV.presOpen()], ['สรุปผู้บริหาร', () => go('rep')], ['Monte Carlo', () => go('mc')], ['เปรียบเทียบแผน', () => go('cmp')], ['รหัสงานและฟิลด์', () => go('codes')], ['เกลี่ยทรัพยากร', () => KPV.levelDialog()], ['กำหนด Baseline', () => setBaseline()], ['บันทึก Snapshot ความก้าวหน้า', () => KPV.takeSnapshot()], ['นำเข้างานจาก Excel', () => KPV.importDialog()], ['เพิ่มงานทำซ้ำ', recurringTask], ['ตัวกรองกำหนดเอง', filterEditor], ['ตั้ง Data Date', setDataDate], ['คำนวณแผนใหม่ (F9)', f9],
     ['ไปที่ภาพรวม', () => go('dash')], ['Master Schedule (S-Curve + Gantt)', () => go('master')], ['Task Board', () => go('board')], ['การเงิน / เบิกงวด (IPC)', () => go('fin')], ['เทมเพลตบ้าน 2 ชั้น', () => KPV.houseTemplate()], ['ไปที่กิจกรรม', () => go('act')], ['ไปที่ปฏิทิน', () => go('cal')], ['ไปที่ทรัพยากร', () => go('res')], ['ไปที่ EVM', () => go('evm')], ['ตรวจแผน', () => go('chk')], ['เลือกธีมสี', themeDialog], ['สลับโหมดสว่าง/มืด', toggleTheme], ['คีย์ลัด', showKeys]
   ];
   let pItems = [], pIdx = 0;

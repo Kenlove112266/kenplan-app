@@ -1,5 +1,5 @@
 {
- "version": "1.9.1",
+ "version": "1.10.0",
  "minShell": 2,
  "files": [
   "core.js",
@@ -25,7 +25,8 @@
   "views3.js",
   "views4.js",
   "views5.js",
-  "views6.js"
+  "views6.js",
+  "views7.js"
  ],
- "notes": "เร็วขึ้น: Master Schedule 10 เท่า, ตัวอย่าง PDF 5 เท่า, การเงิน 4 เท่า (แผนใหญ่)"
+ "notes": "เพิ่ม Look Ahead, บันทึกหน้างาน (สภาพอากาศ แรงงาน เครื่องจักร ปัญหา รูปถ่าย รายงานประจำวัน), รายจ่าย/วัสดุ/จัดซื้อ, Cash Flow/EVM (EAC ETC VAC TCPI), ความล่าช้า/คาดการณ์วันจบ/EOT/จำลองค่าปรับ, กราฟสถานะในหน้าภาพรวม, ส่งออก Primavera P6 (XML/XER)"
 }

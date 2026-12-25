@@ -347,8 +347,9 @@
     return '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n');
   }
 
-  function toNative(p) {
+  function toNative(p, withMedia) {
     const clean = JSON.parse(JSON.stringify(p, (k, v) => (k[0] === '_' ? undefined : v)));
+    if (withMedia && p._media && Object.keys(p._media).length) clean.media = p._media; // photos only go into the saved file (not undo snapshots)
     return JSON.stringify(clean, null, 1);
   }
   function fromNative(text) {
@@ -359,10 +360,126 @@
     out.calendar = Object.assign(KP.newProject().calendar, p.calendar || {});
     out.settings = p.settings || {}; out.resources = p.resources || []; out.risks = p.risks || []; out.calendars = p.calendars || []; out.codes = p.codes || []; out.fields = p.fields || [];
     out.tasks = p.tasks.map(t => KP.newTask(out, t));
+    if (p.media) { out._media = p.media; delete out.media; }
     return out;
   }
 
-  const API = { toMSPDI, fromMSPDI, fromXER, toCSV, toNative, fromNative };
+
+  // ---------- Primavera P6 export: shared structure (WBS from summaries, links from summaries moved to activities) ----------
+  function p6Model(p) {
+    KP.schedule(p);
+    const T = p.tasks, hpd = +p.calendar.hoursPerDay || 8, wbsNo = KP.wbsNumbers(p);
+    const wbs = [], acts = [], parentOf = new Map(), stack = [];
+    let wid = 1;
+    T.forEach((t, i) => {
+      while (stack.length && stack[stack.length - 1].t.level >= t.level) stack.pop();
+      const par = stack.length ? stack[stack.length - 1] : null;
+      if (t._sum) { const w = { id: wid++, t, parent: par ? par.id : 0, seq: i, code: String(wbsNo[t.uid] || wid) }; wbs.push(w); stack.push(w); parentOf.set(t.uid, w); }
+      else acts.push({ t, wbs: par ? par.id : 0, id: acts.length + 1 });
+    });
+    const actOf = new Map(acts.map(a => [a.t.uid, a]));
+    const leavesUnder = uid => { const i = T.findIndex(x => x.uid === uid), e = KP.descEnd(p, i); return T.slice(i + 1, e).filter(x => !x._sum); };
+    const pick = (uid, type, asPred) => {
+      const t = T.find(x => x.uid === uid); if (!t) return [];
+      if (!t._sum) return [t];
+      const L = leavesUnder(uid); if (!L.length) return [];
+      if (!asPred) return L;
+      const useStart = type === 'SS' || type === 'SF';
+      return [L.reduce((m, x) => useStart ? (x._es < m._es ? x : m) : (x._ef > m._ef ? x : m))];
+    };
+    const rel = [], seen = new Set();
+    for (const t of T) for (const l of (t.preds || [])) {
+      const ty = (l.type || 'FS').toUpperCase(), lag = Math.round(+l.lag || 0);
+      for (const a of pick(l.uid, ty, true)) for (const b of pick(t.uid, ty, false)) {
+        if (a === b) continue; const k = a.uid + '>' + b.uid + ty; if (seen.has(k)) continue; seen.add(k);
+        rel.push({ pred: actOf.get(a.uid), succ: actOf.get(b.uid), type: ty, lag });
+      }
+    }
+    const fin = 8 + hpd + (hpd > 4 ? 1 : 0);
+    const slots = hpd > 4 ? [['08:00', '12:00'], ['13:00', String(13 + hpd - 4).padStart(2, '0') + ':00']] : [['08:00', String(8 + hpd).padStart(2, '0') + ':00']];
+    return { T, hpd, wbs, acts, rel, slots, d0: n => KP.ds(n) + ' 08:00', d1: n => KP.ds(n) + ' ' + String(Math.min(23, fin)).padStart(2, '0') + ':00' };
+  }
+  const P6CS = { SNET: 'CS_MSOA', SNLT: 'CS_MSOB', FNET: 'CS_MEOA', FNLT: 'CS_MEOB', MSO: 'CS_MSO', MFO: 'CS_MEO', ALAP: 'CS_ALAP' };
+  const P6CSX = { SNET: 'Start On or After', SNLT: 'Start On or Before', FNET: 'Finish On or After', FNLT: 'Finish On or Before', MSO: 'Mandatory Start', MFO: 'Mandatory Finish', ALAP: 'As Late As Possible' };
+  function p6Status(t) { const pc = +t.pct || 0; return pc >= 100 ? 'C' : pc > 0 ? 'A' : 'N'; }
+
+  // ---------- Primavera P6 XER (export) ----------
+  function toXER(p) {
+    const M = p6Model(p), hpd = M.hpd, H = d => Math.round(d * hpd * 100) / 100;
+    const clean = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
+    const out = ['ERMHDR\t8.0\t' + KP.ds(KP.todayDn()) + '\tProject\tadmin\tKenPlan\tdbxDatabaseNoName\tProject Management\tTHB'];
+    const table = (name, fields, rows) => { out.push('%T\t' + name, '%F\t' + fields.join('\t')); for (const r of rows) out.push('%R\t' + fields.map(f => clean(r[f])).join('\t')); };
+    table('CURRTYPE', ['curr_id', 'decimal_digit_cnt', 'curr_symbol', 'decimal_symbol', 'digit_group_symbol', 'pos_curr_fmt_type', 'neg_curr_fmt_type', 'curr_type', 'curr_short_name', 'group_digit_cnt', 'base_exch_rate'],
+      [{ curr_id: 1, decimal_digit_cnt: 2, curr_symbol: 'B', decimal_symbol: '.', digit_group_symbol: ',', pos_curr_fmt_type: '#1.1', neg_curr_fmt_type: '(#1.1)', curr_type: 'Thai Baht', curr_short_name: 'THB', group_digit_cnt: 3, base_exch_rate: 1 }]);
+    const r = p._r || KP.schedule(p);
+    const pshort = (p.name || 'KENPLAN').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'KENPLAN';
+    table('PROJECT', ['proj_id', 'fy_start_month_num', 'rsrc_self_add_flag', 'allow_complete_flag', 'rsrc_multi_assign_flag', 'checkout_flag', 'project_flag', 'step_complete_flag', 'cost_qty_recalc_flag', 'batch_sum_flag', 'name_sep_char', 'def_complete_pct_type', 'proj_short_name', 'acct_id', 'orig_proj_id', 'source_proj_id', 'base_type_id', 'clndr_id', 'sum_base_proj_id', 'task_code_base', 'task_code_step', 'priority_num', 'wbs_max_sum_level', 'strgy_priority_num', 'last_checksum', 'critical_drtn_hr_cnt', 'def_cost_per_qty', 'last_recalc_date', 'plan_start_date', 'plan_end_date', 'scd_end_date', 'add_date', 'last_tasksum_date', 'fcst_start_date', 'def_duration_type', 'task_code_prefix', 'guid', 'def_qty_type', 'add_by_name', 'web_local_root_path', 'proj_url', 'def_rate_type', 'add_act_remain_flag', 'act_this_per_link_flag', 'def_task_type', 'act_pct_link_flag', 'critical_path_type', 'task_code_prefix_flag', 'def_rollup_dates_flag', 'use_project_baseline_flag', 'rem_target_link_flag', 'reset_planned_flag', 'allow_neg_act_flag', 'sum_assign_level', 'last_fin_dates_id', 'fintmpl_id', 'last_baseline_update_date', 'cr_external_key', 'apply_actuals_date', 'location_id', 'last_schedule_date', 'loaded_scope_level', 'export_flag', 'new_fin_dates_id', 'baselines_to_export', 'baseline_names_to_export', 'next_data_date', 'close_period_flag', 'sum_refresh_date', 'trsrcsum_loaded', 'sumtask_loaded'],
+      [{ proj_id: 1, fy_start_month_num: 1, rsrc_self_add_flag: 'Y', allow_complete_flag: 'Y', rsrc_multi_assign_flag: 'Y', checkout_flag: 'N', project_flag: 'Y', step_complete_flag: 'N', cost_qty_recalc_flag: 'N', batch_sum_flag: 'Y', name_sep_char: '.', def_complete_pct_type: 'CP_Drtn', proj_short_name: pshort, clndr_id: 1, task_code_base: 1000, task_code_step: 10, priority_num: 10, wbs_max_sum_level: 0, strgy_priority_num: 100, critical_drtn_hr_cnt: 0, def_cost_per_qty: '0.0000', last_recalc_date: M.d0(KP.dn(p.dataDate)), plan_start_date: M.d0(KP.dn(p.start)), plan_end_date: p.deadline ? M.d1(KP.dn(p.deadline)) : '', scd_end_date: M.d1(r.finish), def_duration_type: 'DT_FixedDUR2', task_code_prefix: 'A', def_qty_type: 'QT_Hour', add_by_name: 'admin', def_rate_type: 'COST_PER_QTY', add_act_remain_flag: 'N', act_this_per_link_flag: 'Y', def_task_type: 'TT_Task', act_pct_link_flag: 'N', critical_path_type: 'CT_TotFloat', task_code_prefix_flag: 'Y', def_rollup_dates_flag: 'Y', use_project_baseline_flag: 'Y', rem_target_link_flag: 'Y', reset_planned_flag: 'N', allow_neg_act_flag: 'N', sum_assign_level: 'SL_Taskrsrc', loaded_scope_level: 7, export_flag: 'Y' }]);
+    const wd = p.calendar.workDays || [false, true, true, true, true, true, false];
+    const day = k => '(0||' + (k + 1) + '()(' + (wd[k] ? M.slots.map((s, j) => '(0||' + j + '(f|' + s[1] + '|s|' + s[0] + ')())').join('') : '') + '))';
+    const exc = (p.calendar.holidays || []).map((h, j) => '(0||' + j + '(d|' + (KP.dn(h.date) + 25569) + ')())').join('');
+    const cdata = '(0||CalendarData()((0||DaysOfWeek()(' + [0, 1, 2, 3, 4, 5, 6].map(day).join('') + '))(0||Exceptions()(' + exc + '))))';
+    const nwd = wd.filter(Boolean).length;
+    table('CALENDAR', ['clndr_id', 'default_flag', 'clndr_name', 'proj_id', 'base_clndr_id', 'last_chng_date', 'clndr_type', 'day_hr_cnt', 'week_hr_cnt', 'month_hr_cnt', 'year_hr_cnt', 'rsrc_private', 'clndr_data'],
+      [{ clndr_id: 1, default_flag: 'Y', clndr_name: p.calendar.name || 'Standard', clndr_type: 'CA_Base', day_hr_cnt: hpd, week_hr_cnt: hpd * nwd, month_hr_cnt: Math.round(hpd * nwd * 52 / 12), year_hr_cnt: hpd * nwd * 52, rsrc_private: 'N', clndr_data: cdata }]);
+    const wf = ['wbs_id', 'proj_id', 'obs_id', 'seq_num', 'est_wt', 'proj_node_flag', 'sum_data_flag', 'status_code', 'wbs_short_name', 'wbs_name', 'phase_id', 'parent_wbs_id', 'ev_user_pct', 'ev_etc_user_value', 'orig_cost', 'indep_remain_total_cost', 'ann_dscnt_rate_pct', 'dscnt_period_type', 'indep_remain_work_qty', 'anticip_start_date', 'anticip_end_date', 'ev_compute_type', 'ev_etc_compute_type', 'guid', 'tmpl_guid', 'plan_open_state'];
+    const wrow = (id, seq, root, short, name, par) => ({ wbs_id: id, proj_id: 1, seq_num: seq, est_wt: 1, proj_node_flag: root ? 'Y' : 'N', sum_data_flag: 'Y', status_code: 'WS_Open', wbs_short_name: short, wbs_name: name, parent_wbs_id: par, ev_user_pct: 6, ev_etc_user_value: 0.88, orig_cost: '0.0000', indep_remain_total_cost: '0.0000', indep_remain_work_qty: 0, ev_compute_type: 'EC_Cmp_pct', ev_etc_compute_type: 'EE_Rem_hr' });
+    const ROOT = 100000;
+    table('PROJWBS', wf, [wrow(ROOT, 0, 1, pshort, p.name || pshort, '')].concat(M.wbs.map(w => wrow(w.id, w.seq, 0, w.code, w.t.name, w.parent || ROOT))));
+    const tf = ['task_id', 'proj_id', 'wbs_id', 'clndr_id', 'phys_complete_pct', 'rev_fdbk_flag', 'est_wt', 'lock_plan_flag', 'auto_compute_act_flag', 'complete_pct_type', 'task_type', 'duration_type', 'status_code', 'task_code', 'task_name', 'rsrc_id', 'total_float_hr_cnt', 'free_float_hr_cnt', 'remain_drtn_hr_cnt', 'act_work_qty', 'remain_work_qty', 'target_work_qty', 'target_drtn_hr_cnt', 'target_equip_qty', 'act_equip_qty', 'remain_equip_qty', 'cstr_date', 'act_start_date', 'act_end_date', 'late_start_date', 'late_end_date', 'expect_end_date', 'early_start_date', 'early_end_date', 'restart_date', 'reend_date', 'target_start_date', 'target_end_date', 'rem_late_start_date', 'rem_late_end_date', 'cstr_type', 'priority_type', 'suspend_date', 'resume_date', 'float_path', 'float_path_order', 'guid', 'tmpl_guid', 'cstr_date2', 'cstr_type2', 'driving_path_flag', 'act_this_per_work_qty', 'act_this_per_equip_qty', 'external_early_start_date', 'external_late_end_date', 'create_date', 'update_date', 'create_user', 'update_user', 'location_id'];
+    table('TASK', tf, M.acts.map(a => {
+      const t = a.t, ms = !!t._ms || !(t._d > 0), st = p6Status(t), d = ms ? 0 : (t._d || 0), rem = st === 'C' ? 0 : Math.round(d * (1 - (+t.pct || 0) / 100) * 100) / 100;
+      const cs = P6CS[t.cons] || '', aS = t.aStart ? KP.dn(t.aStart) : t._es, aF = t.aFinish ? KP.dn(t.aFinish) : t._ef;
+      return { task_id: a.id, proj_id: 1, wbs_id: a.wbs || ROOT, clndr_id: 1, phys_complete_pct: +t.pct || 0, rev_fdbk_flag: 'N', est_wt: 1, lock_plan_flag: 'N', auto_compute_act_flag: 'N', complete_pct_type: 'CP_Drtn', task_type: ms ? (t.preds && t.preds.length ? 'TT_FinMile' : 'TT_Mile') : 'TT_Task', duration_type: 'DT_FixedDUR2', status_code: st === 'C' ? 'TK_Complete' : st === 'A' ? 'TK_Active' : 'TK_NotStart', task_code: t.code || ('A' + (1000 + a.id * 10)), task_name: t.name, total_float_hr_cnt: H(t._tf || 0), free_float_hr_cnt: H(t._ff || 0), remain_drtn_hr_cnt: H(rem), act_work_qty: 0, remain_work_qty: 0, target_work_qty: 0, target_drtn_hr_cnt: H(d), target_equip_qty: 0, act_equip_qty: 0, remain_equip_qty: 0, cstr_date: cs && t.consDate ? M.d0(KP.dn(t.consDate)) : '', act_start_date: st !== 'N' ? M.d0(aS) : '', act_end_date: st === 'C' ? M.d1(aF) : '', late_start_date: t._ls != null ? M.d0(t._ls) : '', late_end_date: t._lf != null ? M.d1(t._lf) : '', early_start_date: M.d0(t._es), early_end_date: M.d1(t._ef), restart_date: M.d0(t._es), reend_date: M.d1(t._ef), target_start_date: M.d0(t.blStart ? KP.dn(t.blStart) : t._es), target_end_date: M.d1(t.blFinish ? KP.dn(t.blFinish) : t._ef), rem_late_start_date: t._ls != null && st !== 'C' ? M.d0(t._ls) : '', rem_late_end_date: t._lf != null && st !== 'C' ? M.d1(t._lf) : '', cstr_type: cs, priority_type: 'PT_Normal', driving_path_flag: t._crit ? 'Y' : 'N', act_this_per_work_qty: 0, act_this_per_equip_qty: 0 };
+    }));
+    table('TASKPRED', ['task_pred_id', 'task_id', 'pred_task_id', 'proj_id', 'pred_proj_id', 'pred_type', 'lag_hr_cnt', 'comments', 'float_path', 'aref', 'arls'],
+      M.rel.map((x, i) => ({ task_pred_id: i + 1, task_id: x.succ.id, pred_task_id: x.pred.id, proj_id: 1, pred_proj_id: 1, pred_type: 'PR_' + x.type, lag_hr_cnt: H(x.lag) })));
+    out.push('%E');
+    return out.join('\r\n') + '\r\n';
+  }
+  // Thai text for P6 on Thai Windows: Windows-874 (TIS-620) bytes
+  function toCP874(s) {
+    const b = new Uint8Array(s.length); let n = 0;
+    for (const ch of s) { const c = ch.codePointAt(0); b[n++] = c < 128 ? c : (c >= 0x0E01 && c <= 0x0E5B) ? c - 0x0D60 : c === 0x2026 ? 0x85 : (c === 0x2018 || c === 0x2019) ? 0x27 : (c === 0x201C || c === 0x201D) ? 0x22 : (c === 0x2013 || c === 0x2014) ? 0x2D : 0x3F; }
+    return b.slice(0, n);
+  }
+
+  // ---------- Primavera P6 XML (PMXML, UTF-8 — keeps Thai text in any Windows language) ----------
+  function toPMXML(p) {
+    const M = p6Model(p), hpd = M.hpd, H = d => Math.round(d * hpd * 100) / 100;
+    const x = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const T = d => d.replace(' ', 'T') + ':00';
+    const el = (n, v) => '<' + n + '>' + x(v) + '</' + n + '>';
+    const r = p._r || KP.schedule(p);
+    const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const wd = p.calendar.workDays || [false, true, true, true, true, true, false];
+    const fm = s => { const [h, m] = s.split(':').map(Number); const t = h * 60 + m - 1; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ':00'; };
+    const o = ['<?xml version="1.0" encoding="UTF-8"?>', '<APIBusinessObjects xmlns="http://xmlns.oracle.com/Primavera/P6/V8.3/API/BusinessObjects" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'];
+    o.push('<Currency>' + el('DecimalPlaces', 2) + el('DecimalSymbol', 'Period') + el('DigitGroupingSymbol', 'Comma') + el('ExchangeRate', 1) + el('Id', 'THB') + el('Name', 'Thai Baht') + el('NegativeSymbol', '(#1.1)') + el('ObjectId', 1) + el('PositiveSymbol', '#1.1') + el('Symbol', '฿') + '</Currency>');
+    const nwd = wd.filter(Boolean).length;
+    o.push('<Calendar>' + el('HoursPerDay', hpd) + el('HoursPerMonth', Math.round(hpd * nwd * 52 / 12)) + el('HoursPerWeek', hpd * nwd) + el('HoursPerYear', hpd * nwd * 52) + el('IsDefault', 1) + el('IsPersonal', 0) + el('Name', p.calendar.name || 'Standard') + el('ObjectId', 1) + el('Type', 'Global') +
+      '<StandardWorkWeek>' + DOW.map((d, k) => '<StandardWorkHours>' + el('DayOfWeek', d) + (wd[k] ? M.slots.map(s => '<WorkTime>' + el('Start', s[0] + ':00') + el('Finish', fm(s[1])) + '</WorkTime>').join('') : '') + '</StandardWorkHours>').join('') + '</StandardWorkWeek>' +
+      '<HolidayOrExceptions>' + (p.calendar.holidays || []).map(h => '<HolidayOrException>' + el('Date', h.date + 'T00:00:00') + '</HolidayOrException>').join('') + '</HolidayOrExceptions></Calendar>');
+    const pid = (p.name || 'KENPLAN').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'KENPLAN';
+    o.push('<Project>' + el('ActivityDefaultActivityType', 'Task Dependent') + el('ActivityDefaultCalendarObjectId', 1) + el('ActivityDefaultDurationType', 'Fixed Duration and Units') + el('ActivityDefaultPercentCompleteType', 'Duration') + el('CriticalActivityFloatLimit', 0) + el('CriticalActivityPathType', 'Critical Float') + el('DataDate', T(M.d0(KP.dn(p.dataDate)))) + el('DefaultCalendarObjectId', 1) + el('FinishDate', T(M.d1(r.finish))) + el('Id', pid) + el('Name', p.name || pid) + el('ObjectId', 1) + el('PlannedStartDate', T(M.d0(KP.dn(p.start)))) + (p.deadline ? el('MustFinishByDate', T(M.d1(KP.dn(p.deadline)))) : '') + el('Status', 'Active'));
+    for (const w of M.wbs) o.push('<WBS>' + el('Code', w.code) + el('Name', w.t.name) + el('ObjectId', w.id) + el('ParentObjectId', w.parent || '') + el('ProjectObjectId', 1) + el('SequenceNumber', w.seq) + el('Status', 'Active') + '</WBS>');
+    for (const a of M.acts) {
+      const t = a.t, ms = !!t._ms || !(t._d > 0), st = p6Status(t), d = ms ? 0 : (t._d || 0), rem = st === 'C' ? 0 : Math.round(d * (1 - (+t.pct || 0) / 100) * 100) / 100;
+      const aS = t.aStart ? KP.dn(t.aStart) : t._es, aF = t.aFinish ? KP.dn(t.aFinish) : t._ef;
+      o.push('<Activity>' + el('ActualDuration', H(st === 'C' ? d : d - rem)) + (st !== 'N' ? el('ActualStartDate', T(M.d0(aS))) : '') + (st === 'C' ? el('ActualFinishDate', T(M.d1(aF))) : '') + el('AtCompletionDuration', H(d)) + el('CalendarObjectId', 1) + el('DurationPercentComplete', (+t.pct || 0) / 100) + el('DurationType', 'Fixed Duration and Units') +
+        el('FinishDate', T(M.d1(t._ef))) + el('Id', t.code || ('A' + (1000 + a.id * 10))) + el('Name', t.name) + el('ObjectId', a.id) + el('PercentComplete', (+t.pct || 0) / 100) + el('PercentCompleteType', 'Duration') +
+        el('PlannedDuration', H(d)) + el('PlannedFinishDate', T(M.d1(t.blFinish ? KP.dn(t.blFinish) : t._ef))) + el('PlannedStartDate', T(M.d0(t.blStart ? KP.dn(t.blStart) : t._es))) +
+        (P6CSX[t.cons] ? el('PrimaryConstraintType', P6CSX[t.cons]) + (t.consDate ? el('PrimaryConstraintDate', T(M.d0(KP.dn(t.consDate)))) : '') : '') +
+        el('ProjectObjectId', 1) + el('RemainingDuration', H(rem)) + el('StartDate', T(M.d0(t._es))) + el('Status', st === 'C' ? 'Completed' : st === 'A' ? 'In Progress' : 'Not Started') +
+        el('Type', ms ? (t.preds && t.preds.length ? 'Finish Milestone' : 'Start Milestone') : 'Task Dependent') + (a.wbs ? el('WBSObjectId', a.wbs) : '') + '</Activity>');
+    }
+    const RT = { FS: 'Finish to Start', SS: 'Start to Start', FF: 'Finish to Finish', SF: 'Start to Finish' };
+    M.rel.forEach((q, i) => o.push('<Relationship>' + el('Lag', H(q.lag)) + el('ObjectId', i + 1) + el('PredecessorActivityObjectId', q.pred.id) + el('PredecessorProjectObjectId', 1) + el('SuccessorActivityObjectId', q.succ.id) + el('SuccessorProjectObjectId', 1) + el('Type', RT[q.type] || RT.FS) + '</Relationship>'));
+    o.push('</Project>', '</APIBusinessObjects>');
+    return o.join('\n');
+  }
+
+  const API = { toMSPDI, fromMSPDI, fromXER, toXER, toPMXML, toCP874, toCSV, toNative, fromNative };
   G.KPIO = API;
   if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

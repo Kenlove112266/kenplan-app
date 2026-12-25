@@ -28,9 +28,10 @@
   - `src/ui.js` หน้าหลัก (ตาราง+Gantt canvas, แผงรายละเอียด, เมนู, ธีม 16 แบบ, อัปเดต) · ส่งต่อให้โมดูลอื่นผ่าน `window.KPI` / `KPV`
   - `views2.js` Usage/Team Planner/Network/Calendar · `views3.js` PDF (renderSVG + printDialog แบบตัวอย่างเรียลไทม์), Excel, รายงาน, Monte Carlo, นำเสนอ
   - `views4.js` Snapshot/นำเข้า Excel-CSV-BOQ · `views5.js` เผยแพร่เว็บ · `views6.js` Master Schedule (Gantt+S-Curve+ตาราง %), การเงิน/IPC/VO, Task Board, เทมเพลตบ้าน 2 ชั้น, ลากไฟล์วาง
+  - `views7.js` Look Ahead · บันทึกหน้างาน (สภาพอากาศ/แรงงาน/เครื่องจักร/ปัญหา/รูปถ่าย/รายงานประจำวัน) · รายจ่าย/วัสดุ/จัดซื้อ · Cash Flow/EVM · ความล่าช้า/คาดการณ์/EOT/ค่าปรับ · กราฟสถานะหน้าภาพรวม (`KPV.dashExtra`) · ส่งออก P6 (`KPV.exportP6`, `KPIO.toPMXML/toXER`)
   - `datebox.js` ช่องกรอกวันที่ไทย · `license.js` ระบบ ID · `reg-worker/worker.js` เซิร์ฟเวอร์ล็อกเครื่อง (Cloudflare)
   - `build/build.sh` (electron-builder dir + resedit + makensis → `dist/KenPlan_Setup_vX.exe` แล้วเรียก `ui-pack.sh`) · `build/ui-pack.sh` (ทำ `dist/kenplan-app/`)
-  - `test/` สคริปต์ทดสอบ (รันด้วย `xvfb-run -a npx electron --no-sandbox test/xxx.js`): t1–t6 เทียบวันกับ MS Project, pdf4 ส่งออก PDF จริง, shot2 (+SCRIPT=…) จับภาพ, v6 หน้าใหม่, date2/3 พิมพ์วันที่, lic/reg ระบบ ID, upd4 อัปเดต
+  - `test/` สคริปต์ทดสอบ (รันด้วย `xvfb-run -a npx electron --no-sandbox test/xxx.js`): t1–t6 เทียบวันกับ MS Project, v7 หน้าใหม่ชุด views7 (+PDF/Excel/P6), pdf4 ส่งออก PDF จริง, shot2 (+SCRIPT=…) จับภาพ, v6 หน้าใหม่, date2/3 พิมพ์วันที่, lic/reg ระบบ ID, upd4 อัปเดต
 
 ## ขั้นตอนส่งอัปเดตหน้าจอ
 1. เพิ่มเลข `version` ใน package.json
@@ -43,6 +44,10 @@
 - `t._ef` = **วันเสร็จแบบรวมวันนั้น** (ไม่ต้อง -1) · แท่งวาดถึง `X(_ef + 1)`
 - ลิงก์จาก/ไปงานสรุป (summary): โปรแกรมกระจายไปที่งานย่อย — ตอนนำเข้าแผน MS Project ให้ผูกกับงานย่อยที่กำหนดวันแทน
 - Milestone ใช้แบบ MS Project (แสดงที่วันเสร็จของงานก่อนหน้า)
+- รูปถ่ายเก็บใน `P._media` (ไม่อยู่ใน undo/สำเนา) · บันทึกลงไฟล์ด้วย `KPIO.toNative(P, true)` เท่านั้น · undo/redo ต้องคง `_media` ไว้ (`keepMedia`)
+- ส่งออก P6: ลิงก์ที่ต่อกับงานสรุปย้ายไปงานย่อย (P6 ผูกลิงก์กับ WBS ไม่ได้) · ตรวจไฟล์ด้วย MPXJ (`java -cp javalib/* org.mpxj.sample.MpxjConvert x.xer out.xml`) · ภาษาไทยแนะนำ PMXML (UTF-8)
+- หน้าภาพรวมคิด % แบบถ่วงระยะเวลา ส่วน Master Schedule/การเงิน/Cash Flow/ความล่าช้า ถ่วงมูลค่างาน (ถ้ามี) — ยังไม่ได้รวมเป็นแบบเดียว (รอเคนตัดสินใจ)
+- PDF ของ views7 ใช้ `printDoc()` (@page margin 0 + padding แบบ clone ทุกหน้า) เพราะ margin ของ @page ทำให้ขอบ PDF เป็นสีพื้นธีมมืด · กราฟใน PDF สร้างใหม่ที่ w:1000 fs:13 ให้ตัวอักษรอ่านได้
 - น้ำหนัก S-Curve ใน Master Schedule/การเงิน: มูลค่างาน ถ้าไม่มีใช้ระยะเวลา
 
 ## ระบบ ID (เหมือน KenCon) — ห้ามแก้ถ้าเคนไม่สั่ง
