@@ -262,7 +262,7 @@
       '<span>Data Date <b>' + FD(P.dataDate) + '</b></span><span>เริ่ม <b>' + F(r.start) + '</b></span><span>เสร็จ <b' + (varD > 0 ? ' class="c"' : '') + '>' + F(r.finish) + '</b></span>' +
       (isFinite(blF) ? '<span>BL <b>' + F(blF) + '</b>' + (varD ? ' <span class="' + (varD > 0 ? 'c' : 'okd') + '">(' + (varD > 0 ? '+' : '') + varD + ' วัน)</span>' : '') + '</span>' : '') +
       (P.deadline ? '<span>กำหนดเสร็จ <b>' + FD(P.deadline) + '</b></span>' : '') +
-      '<span>งาน <b>' + P.tasks.filter(t => !t._sum).length + '</b></span><span>ความก้าวหน้า <b>' + r.pct.toFixed(1) + '%</b></span><span>วิกฤต <b class="c">' + r.critCount + '</b></span>' +
+      '<span>งาน <b>' + P.tasks.filter(t => !t._sum).length + '</b></span><span>ความก้าวหน้า <b>' + actPct().toFixed(1) + '%</b></span><span>วิกฤต <b class="c">' + r.critCount + '</b></span>' +
       '<span>Float ติดลบ <b class="' + (r.negFloat ? 'c' : '') + '">' + r.negFloat + '</b></span>' +
       '<span class="r"><span class="' + (dirty ? '' : 'okd') + '">' + (dirty ? '● ยังไม่บันทึก' : '✓ บันทึกแล้ว') + '</span><span>คำนวณ ' + lastCalc.toFixed(1) + ' ms</span></span>';
     $('#ddv').textContent = FD(P.dataDate);
@@ -1278,34 +1278,38 @@
     const r = P._r, leaves = P.tasks.filter(t => !t._sum);
     const blF = P.tasks.reduce((m, t) => t.blFinish ? Math.max(m, KP.dn(t.blFinish)) : m, -Infinity);
     const dd = KP.dn(P.dataDate);
-    const plannedNow = curveAt(dd, 'bl');
+    const PW = progW(), actNow = actPct(null, PW), plannedNow = curveAt(dd, 'bl', null, PW), wTxt = PW.uc ? 'ถ่วงตามมูลค่างาน' : 'ถ่วงตามระยะเวลา';
     const late = leaves.filter(t => t.blFinish && t._ef > KP.dn(t.blFinish)).length;
     const varD = isFinite(blF) ? r.finish - blF : 0;
     const groups = P.tasks.filter(t => t.level === 1 && t._sum);
     const up = leaves.filter(t => +t.pct < 100 && t._es <= dd + 21).sort((a, b) => a._es - b._es).slice(0, 8);
-    OV.innerHTML = '<div class="vh"><div><h2>' + esc(P.name) + '</h2><p>ความก้าวหน้า ' + r.pct.toFixed(1) + '% เทียบแผน ' + plannedNow.toFixed(1) + '% · คาดว่าเสร็จ ' + F(r.finish) + (isFinite(blF) ? (varD > 0 ? ' ช้ากว่า Baseline ' + varD + ' วัน' : varD < 0 ? ' เร็วกว่า Baseline ' + (-varD) + ' วัน' : ' ตรงตาม Baseline') : '') + '</p></div><div class="act"><button class="btn" data-go="act">เปิด Gantt</button></div></div>' +
+    OV.innerHTML = '<div class="vh"><div><h2>' + esc(P.name) + '</h2><p>ความก้าวหน้า ' + actNow.toFixed(1) + '% เทียบแผน ' + plannedNow.toFixed(1) + '% · คาดว่าเสร็จ ' + F(r.finish) + (isFinite(blF) ? (varD > 0 ? ' ช้ากว่า Baseline ' + varD + ' วัน' : varD < 0 ? ' เร็วกว่า Baseline ' + (-varD) + ' วัน' : ' ตรงตาม Baseline') : '') + '</p></div><div class="act"><button class="btn" data-go="act">เปิด Gantt</button></div></div>' +
       '<div class="cards">' +
-      card('ความก้าวหน้าจริง', r.pct.toFixed(1) + '%', 'แผน ณ Data Date ' + plannedNow.toFixed(1) + '%', r.pct >= plannedNow ? 'g' : 'c') +
+      card('ความก้าวหน้าจริง', actNow.toFixed(1) + '%', 'แผน ณ Data Date ' + plannedNow.toFixed(1) + '% · ' + wTxt, actNow >= plannedNow ? 'g' : 'c') +
       card('วันเสร็จคาดการณ์', F(r.finish), isFinite(blF) ? 'Baseline ' + F(blF) : 'ยังไม่มี Baseline', varD > 0 ? 'c' : 'b') +
       card('ระยะเวลาโครงการ', r.cal.count(r.start, r.finish) + ' วันทำงาน', F(r.start) + ' – ' + F(r.finish), 'b') +
       card('งานวิกฤต', r.critCount, 'จากทั้งหมด ' + leaves.length + ' งาน', 'c') +
       card('Float ติดลบ', r.negFloat, P.deadline ? 'เทียบกำหนดเสร็จ ' + FD(P.deadline) : 'งาน', r.negFloat ? 'c' : 'g') +
       card('ช้ากว่า Baseline', late, 'งาน', late ? 'y' : 'g') + '</div>' +
       '<div class="grid2"><div class="box"><h3>S-Curve ความก้าวหน้าสะสม</h3><canvas class="chart" id="sc"></canvas><div class="legend"><span><i style="background:' + C.bl + '"></i>Baseline</span><span><i style="background:' + C.acc2 + '"></i>แผนปัจจุบัน</span><span><i style="background:' + C.ok + '"></i>ผลงานจริง (Snapshot)</span></div></div>' +
-      '<div class="box"><h3>ความก้าวหน้าตามหมวดงาน</h3><div class="bars">' + groups.map(t => { const pl = groupPlan(t, dd); return '<div class="row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.name) + '</span><div class="trk" title="แผน ' + pl.toFixed(0) + '%"><b style="width:' + t.pct + '%"></b><i style="left:' + pl + '%"></i></div><span style="text-align:right">' + Math.round(t.pct) + '%</span></div>'; }).join('') + '</div><div class="legend"><span><i style="background:linear-gradient(90deg,var(--acc),#8b5cf6)"></i>ผลงานจริง</span><span><i style="background:' + C.bl + ';width:3px;height:12px"></i>แผน ณ Data Date</span></div></div></div>' +
+      '<div class="box"><h3>ความก้าวหน้าตามหมวดงาน</h3><div class="bars">' + groups.map(t => { const pl = groupPlan(t, dd, PW), ga = groupAct(t, PW); return '<div class="row"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.name) + '</span><div class="trk" title="แผน ' + pl.toFixed(0) + '%"><b style="width:' + ga + '%"></b><i style="left:' + pl + '%"></i></div><span style="text-align:right">' + Math.round(ga) + '%</span></div>'; }).join('') + '</div><div class="legend"><span><i style="background:linear-gradient(90deg,var(--acc),#8b5cf6)"></i>ผลงานจริง</span><span><i style="background:' + C.bl + ';width:3px;height:12px"></i>แผน ณ Data Date</span></div></div></div>' +
       '<div class="box"><h3>งานที่ต้องเริ่ม/ดำเนินการใน 3 สัปดาห์ข้างหน้า</h3><table class="dt"><tr><th>รหัส</th><th>ชื่องาน</th><th>เริ่ม</th><th>เสร็จ</th><th>%</th><th>Float</th><th></th></tr>' + up.map(t => '<tr class="click" data-sel="' + t.uid + '"><td>' + esc(t.code) + '</td><td>' + esc(t.name) + '</td><td>' + F(t._es) + '</td><td>' + F(t._ef) + '</td><td>' + t.pct + '%</td><td class="' + (t._tf < 0 ? 'neg' : '') + '">' + t._tf + '</td><td>' + (t._crit ? '<span class="tag bad">วิกฤต</span>' : '') + '</td></tr>').join('') + '</table></div>';
-    if (window.KPV && KPV.dashExtra) { try { const c = OV.querySelector('.cards'); if (c) c.insertAdjacentHTML('afterend', KPV.dashExtra({ act: r.pct, plan: plannedNow })); } catch (e) { console.error(e); } }
+    if (window.KPV && KPV.dashExtra) { try { const c = OV.querySelector('.cards'); if (c) c.insertAdjacentHTML('afterend', KPV.dashExtra({ act: actNow, plan: plannedNow })); } catch (e) { console.error(e); } }
     if (window.KPV && KPV.historyHTML) { OV.insertAdjacentHTML('beforeend', KPV.historyHTML()); KPV.bindHistory(OV); }
     drawCurve($('#sc'));
   }
   const card = (k, v, s, c) => '<div class="card ' + (c || '') + '"><div class="k">' + k + '</div><div class="v">' + esc(v) + '</div><div class="s">' + esc(s) + '</div></div>';
   function leafSpan(t, mode) { if (mode === 'bl') { const a = KP.dn(t.blStart), b = KP.dn(t.blFinish); return a == null ? [t._es, t._ef] : [a, b]; } return [t._es, t._ef]; }
-  function curveAt(d, mode, list) {
-    let w = 0, s = 0;
-    for (const t of (list || P.tasks)) { if (t._sum) continue; const dw = Math.max(1, t._d); w += dw; const [a, b] = leafSpan(t, mode); s += dw * (d < a ? 0 : d >= b ? 1 : (d - a + 1) / (b - a + 1)); }
+  // progress weighting = same as Master Schedule / finance / Cash Flow: by work value (budget) when the plan has values, otherwise by duration
+  function progW() { let bac = 0; for (const t of P.tasks) if (!t._sum) bac += budget(t); const uc = bac > 0; return { uc, w: t => uc ? budget(t) : Math.max(1, t._d || 0) }; }
+  function actPct(list, W) { W = W || progW(); let w = 0, s = 0; for (const t of (list || P.tasks)) { if (t._sum) continue; const x = W.w(t); w += x; s += x * Math.min(100, +t.pct || 0); } return w ? s / w : 0; }
+  function curveAt(d, mode, list, W) {
+    W = W || progW(); let w = 0, s = 0;
+    for (const t of (list || P.tasks)) { if (t._sum) continue; const dw = W.w(t); w += dw; const [a, b] = leafSpan(t, mode); s += dw * (d < a ? 0 : d >= b ? 1 : (d - a + 1) / (b - a + 1)); }
     return w ? s / w * 100 : 0;
   }
-  function groupPlan(t, d) { const i = idxOf(t.uid), e = KP.descEnd(P, i); return curveAt(d, P.tasks.some(x => x.blStart) ? 'bl' : 'cur', P.tasks.slice(i + 1, e)); }
+  function groupPlan(t, d, W) { const i = idxOf(t.uid), e = KP.descEnd(P, i); return curveAt(d, P.tasks.some(x => x.blStart) ? 'bl' : 'cur', P.tasks.slice(i + 1, e), W); }
+  function groupAct(t, W) { const i = idxOf(t.uid), e = KP.descEnd(P, i); return actPct(P.tasks.slice(i + 1, e), W); }
   function drawCurve(can, series) {
     const dpr = devicePixelRatio || 1, W = can.clientWidth, H = can.clientHeight; can.width = W * dpr; can.height = H * dpr;
     const g = can.getContext('2d'); g.scale(dpr, dpr);
@@ -1314,11 +1318,11 @@
     g.font = '11px ' + getComputedStyle(document.body).fontFamily; g.fillStyle = C.ink3; g.strokeStyle = C.line;
     for (let v = 0; v <= 100; v += 25) { g.beginPath(); g.moveTo(L, y(v) + .5); g.lineTo(W - R, y(v) + .5); g.stroke(); g.fillText(v + '%', 6, y(v) + 4); }
     for (let d = a; d <= b; d++) { const p = KP.parts(d); if (p.d === 1) { g.fillText(KP.TH_M[p.m], x(d) + 2, H - 8); g.beginPath(); g.moveTo(x(d) + .5, T); g.lineTo(x(d) + .5, H - B); g.stroke(); } }
-    const line = (mode, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); const step = Math.max(1, Math.round((b - a) / 200)); for (let d = a; d <= b; d += step) { const v = curveAt(d, mode); d === a ? g.moveTo(x(d), y(v)) : g.lineTo(x(d), y(v)); } g.stroke(); };
+    const PW = progW(); const line = (mode, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); const step = Math.max(1, Math.round((b - a) / 200)); for (let d = a; d <= b; d += step) { const v = curveAt(d, mode, null, PW); d === a ? g.moveTo(x(d), y(v)) : g.lineTo(x(d), y(v)); } g.stroke(); };
     (series || [['bl', C.bl, 2], ['cur', C.acc2, 2]]).forEach(s => { if (s[0] === 'bl' && !P.tasks.some(t => t.blStart)) return; line(...s); });
     const dd = KP.dn(P.dataDate); g.setLineDash([4, 4]); g.strokeStyle = C.ink3; g.lineWidth = 1; g.beginPath(); g.moveTo(x(dd), T); g.lineTo(x(dd), H - B); g.stroke(); g.setLineDash([]);
-    if (window.KPV && KPV.actualSeries) { const A = KPV.actualSeries(); g.strokeStyle = C.ok; g.lineWidth = 2.5; g.beginPath(); A.forEach(([d, v], k) => k ? g.lineTo(x(d), y(v)) : g.moveTo(x(d), y(v))); g.stroke(); g.fillStyle = C.ok; for (const [d, v] of A.slice(1)) { g.beginPath(); g.arc(x(d), y(v), 3, 0, 7); g.fill(); } }
-    g.fillStyle = C.ok; g.beginPath(); g.arc(x(dd), y(P._r.pct), 5, 0, 7); g.fill();
+    if (window.KPV && (KPV.curves || KPV.actualSeries)) { const A = KPV.curves ? KPV.curves(P, PW.uc ? 'cost' : 'dur').act : KPV.actualSeries(); g.strokeStyle = C.ok; g.lineWidth = 2.5; g.beginPath(); A.forEach(([d, v], k) => k ? g.lineTo(x(d), y(v)) : g.moveTo(x(d), y(v))); g.stroke(); g.fillStyle = C.ok; for (const [d, v] of A.slice(1)) { g.beginPath(); g.arc(x(d), y(v), 3, 0, 7); g.fill(); } }
+    g.fillStyle = C.ok; g.beginPath(); g.arc(x(dd), y(actPct(null, PW)), 5, 0, 7); g.fill();
   }
 
   let calSel = '';
