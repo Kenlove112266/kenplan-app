@@ -514,33 +514,55 @@
   function drawTimeline() {
     const can = $('#tline'); can.classList.toggle('on', !!UI.showTimeline);
     if (!UI.showTimeline || !P || !P._r || view !== 'act') return;
-    const dpr = devicePixelRatio || 1, W = can.clientWidth, H = 64; if (!W) return;
-    can.width = W * dpr; can.height = H * dpr; const g = can.getContext('2d'); g.scale(dpr, dpr);
+    const dpr = devicePixelRatio || 1, W = can.clientWidth; if (!W) return;
     const a = P._r.start, b = P._r.finish + 1, L = 14, R = 14, x = d => L + (d - a) / Math.max(1, b - a) * (W - L - R);
-    g.font = '11px ' + getComputedStyle(document.body).fontFamily; g.textBaseline = 'middle';
-    g.fillStyle = C.panel2; rr(g, L, 24, W - L - R, 18, 5);
-    for (let d = a; d <= b; d++) { const p = KP.parts(d); if (p.d === 1) { g.fillStyle = C.ink3; g.fillText(KP.TH_M[p.m] + ' ' + String(p.y).slice(2), x(d) + 3, 56); g.fillRect(x(d), 24, 1, 18); } }
+    const ff = getComputedStyle(document.body).fontFamily, mg = can.getContext('2d'); mg.font = '11px ' + ff;
     let items = P.tasks.filter(t => t.timeline);
     if (!items.length) items = P.tasks.filter(t => (t.level === 1 && t._sum) || (t._ms && !t._sum));
+    // milestone labels: put each in the first row where it does not overlap (up to 3 rows); near the right edge the label goes left of the diamond; if no row is free only the diamond is drawn (name on hover)
+    const MAXL = 3, lanes = [], ms = items.filter(t => t._ms).map(t => ({ t, cx: x(t._es + (t._msEnd ? 1 : 0)) })).sort((p1, p2) => p1.cx - p2.cx);
+    for (const m of ms) {
+      const w = mg.measureText(m.t.name).width, right = m.cx + 8 + w <= W - 4;
+      const x0 = right ? m.cx - 6 : m.cx - 8 - w, x1 = right ? m.cx + 8 + w : m.cx + 6;
+      m.right = right; m.lane = -1;
+      for (let i = 0; i < MAXL; i++) if (lanes[i] == null || lanes[i] + 8 <= x0) { m.lane = i; lanes[i] = x1; break; }
+      if (m.lane < 0) { let i = 0; for (let j = 1; j < MAXL; j++) if (lanes[j] < lanes[i]) i = j; m.lane = i; m.noLabel = true; lanes[i] = Math.max(lanes[i], m.cx + 6); }
+    }
+    const nL = Math.max(1, lanes.length), LH = 14, by = 6 + nL * LH + 4, H = by + 18 + 22;
+    can.style.height = H + 'px'; can.width = W * dpr; can.height = H * dpr; const g = can.getContext('2d'); g.scale(dpr, dpr);
+    g.font = '11px ' + ff; g.textBaseline = 'middle';
+    g.fillStyle = C.panel2; rr(g, L, by, W - L - R, 18, 5);
+    for (let d = a; d <= b; d++) { const pp = KP.parts(d); if (pp.d === 1) { g.fillStyle = C.ink3; g.fillText(KP.TH_M[pp.m] + ' ' + String(pp.y).slice(2), x(d) + 3, by + 32); g.fillRect(x(d), by, 1, 18); } }
     tlHits = [];
     const pal = ['#4f8df9', '#8b5cf6', '#14b8a6', '#f59e0b', '#ec4899', '#22c55e', '#06b6d4', '#f97316'];
     let k = 0;
     for (const t of items) {
       if (t._ms) continue;
-      const x1 = x(t._es), x2 = x(t._ef + 1); g.fillStyle = t.color || pal[k++ % pal.length]; g.globalAlpha = .85; rr(g, x1, 25, Math.max(3, x2 - x1), 16, 4); g.globalAlpha = 1;
-      g.save(); g.beginPath(); g.rect(x1, 25, x2 - x1, 16); g.clip(); g.fillStyle = '#fff'; g.fillText(t.name, x1 + 5, 33); g.restore();
-      tlHits.push([x1, x2, t.uid]);
+      const x1 = x(t._es), x2 = x(t._ef + 1); g.fillStyle = t.color || pal[k++ % pal.length]; g.globalAlpha = .85; rr(g, x1, by + 1, Math.max(3, x2 - x1), 16, 4); g.globalAlpha = 1;
+      g.save(); g.beginPath(); g.rect(x1, by + 1, x2 - x1, 16); g.clip(); g.fillStyle = '#fff'; g.fillText(t.name, x1 + 5, by + 9); g.restore();
+      tlHits.push([x1, x2, t.uid, t.name, by, by + 18]);
     }
-    for (const t of items) if (t._ms) { const cx = x(t._es + (t._msEnd ? 1 : 0)); g.fillStyle = t._crit ? C.crit : C.ms; g.beginPath(); g.moveTo(cx, 6); g.lineTo(cx + 5, 11); g.lineTo(cx, 16); g.lineTo(cx - 5, 11); g.fill(); g.fillStyle = C.ink2; g.fillText(t.name, cx + 8, 11); tlHits.push([cx - 6, cx + 6, t.uid]); }
-    const xd = x(KP.dn(P.dataDate)); g.fillStyle = C.acc2; g.fillRect(xd - 1, 20, 2, 26);
+    for (const m of ms) {
+      const t = m.t, cy = 6 + m.lane * LH + LH / 2, cx = m.cx;
+      if (m.lane > 0) { g.strokeStyle = C.line2; g.lineWidth = 1; g.setLineDash([2, 2]); g.beginPath(); g.moveTo(cx + .5, cy + 5); g.lineTo(cx + .5, by); g.stroke(); g.setLineDash([]); }
+      g.fillStyle = t._crit ? C.crit : C.ms; g.beginPath(); g.moveTo(cx, cy - 5); g.lineTo(cx + 5, cy); g.lineTo(cx, cy + 5); g.lineTo(cx - 5, cy); g.fill();
+      if (!m.noLabel) { g.fillStyle = C.ink2; if (m.right) g.fillText(t.name, cx + 8, cy); else { g.textAlign = 'right'; g.fillText(t.name, cx - 8, cy); g.textAlign = 'left'; } }
+      tlHits.push([cx - 6, cx + 6, t.uid, t.name, cy - 7, cy + 7]);
+    }
+    const xd = x(KP.dn(P.dataDate)); g.fillStyle = C.acc2; g.fillRect(xd - 1, by - 4, 2, 26);
     // visible window of the gantt
     const sc = $('#gscroll'); const v1 = G0 + sc.scrollLeft / PX(), v2 = v1 + sc.clientWidth / PX();
-    g.strokeStyle = C.acc2; g.lineWidth = 1.5; g.strokeRect(Math.max(L, x(v1)), 21, Math.max(4, Math.min(W - R, x(v2)) - Math.max(L, x(v1))), 24);
+    g.strokeStyle = C.acc2; g.lineWidth = 1.5; g.strokeRect(Math.max(L, x(v1)), by - 3, Math.max(4, Math.min(W - R, x(v2)) - Math.max(L, x(v1))), 24);
   }
   let tlHits = [];
+  $('#tline').addEventListener('mousemove', e => {
+    const c = $('#tline'), r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const h = tlHits.find(([a, b, , , y0, y1]) => mx >= a && mx <= b && my >= y0 - 3 && my <= y1 + 3);
+    c.title = h ? h[3] : 'Timeline — คลิกเพื่อไปที่งาน';
+  });
   $('#tline').addEventListener('click', e => {
     const r = $('#tline').getBoundingClientRect(), mx = e.clientX - r.left;
-    const h = tlHits.find(([a, b]) => mx >= a && mx <= b);
+    const my = e.clientY - r.top, h = tlHits.find(([a, b, , , y0, y1]) => mx >= a && mx <= b && (y0 == null || (my >= y0 - 3 && my <= y1 + 3))) || tlHits.find(([a, b]) => mx >= a && mx <= b);
     if (h) { selectTask(h[2], {}); ensureVisible(h[2]); const t = selTask(); if (t) gotoDate(t._es); }
     else { const a = P._r.start, b = P._r.finish + 1; gotoDate(Math.round(a + (mx - 14) / (r.width - 28) * (b - a))); }
   });
@@ -694,7 +716,7 @@
     const d0 = G0 + Math.floor(sl / px) - 40, d1 = G0 + Math.ceil((sl + W) / px) + 2;
     g.strokeStyle = C.line; g.beginPath(); g.moveTo(sl, 22.5); g.lineTo(sl + W, 22.5); g.stroke();
     const isBE = () => /-be$/.test(UI.dfmt || ''); const yr = y => String(isBE() ? y + 543 : y).slice(2);
-    const top = (d, label) => { const x = Math.round(xOf(d)) + .5; g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 22); g.stroke(); g.fillStyle = C.ink; g.fillText(label, Math.max(x + 6, sl + 6), 11); };
+    const tops = [], top = (d, label) => tops.push([d, label]); // drawn after the loop: the left-most label sticks to the edge but slides away before the next one (no overlap)
     const bot = (d, label, w) => { const x = Math.round(xOf(d)) + .5; g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, 23); g.lineTo(x, 44); g.stroke(); if (w > g.measureText(label).width + 4) { g.fillStyle = C.ink2; g.fillText(label, x + 4, 33); } };
     for (let d = d0; d <= d1; d++) {
       const p = KP.parts(d);
@@ -707,6 +729,12 @@
       else if (u === 'quarter') { if (p.d === 1 && p.m % 3 === 0) bot(d, 'Q' + (Math.floor(p.m / 3) + 1), px * 91); }
       else if (p.d === 1 && p.m % 6 === 0) bot(d, p.m ? 'H2' : 'H1', px * 182);
     }
+    tops.forEach(([d, label], i) => {
+      const x = Math.round(xOf(d)) + .5, nx = i + 1 < tops.length ? xOf(tops[i + 1][0]) : Infinity, w = g.measureText(label).width;
+      if (d !== d0) { g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 22); g.stroke(); }
+      const tx = Math.min(Math.max(x + 6, sl + 6), nx - w - 8);
+      if (tx + w > sl) { g.fillStyle = C.ink; g.fillText(label, tx, 11); }
+    });
     const dd = KP.dn(P.dataDate), xd = xOf(dd);
     g.fillStyle = C.acc2; g.beginPath(); g.moveTo(xd - 5, 37); g.lineTo(xd + 5, 37); g.lineTo(xd, 44); g.fill();
     g.restore();
