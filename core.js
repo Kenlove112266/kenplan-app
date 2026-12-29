@@ -167,6 +167,7 @@
     if (!opt.fast) for (const t of T) for (const k of ['aStart', 'aFinish', 'consDate', 'blStart', 'blFinish', 'mStart', 'deadline']) { const v = dn(t[k]); if (v != null) { minD = Math.min(minD, v); maxD = Math.max(maxD, v); } }
     let totalDur = 0; for (const t of T) totalDur += spanOf(t) + Math.abs(lagSum(t)) + (+t.lvl || 0);
     const from = opt.range ? opt.range[0] : minD - 60, to = opt.range ? opt.range[1] : maxD + Math.ceil(totalDur * 7 / 5) + 800;
+    const msCompat = !!(p.settings && p.settings.msCompat); // set when a plan is opened from an MS Project / P6 file
     const hpdP = +p.calendar.hoursPerDay || 8, U = (opt.units || needUnits(p)) ? Math.round(hpdP * 60) : 1; // opt.units: tests only
     const base = getCal(p.calendar, from, to, U, hpdP);
     const cals = { '': base };
@@ -243,6 +244,8 @@
       esI[i] = es; efI[i] = ef;
       ESd[i] = c.uDay(es);
       EFd[i] = ef > es ? c.uDayEnd(ef) + 1 : (es > 0 ? Math.min(ESd[i], c.uDayEnd(es) + 1) : ESd[i]);
+      // plans opened from MS Project / P6: a finish set by a Start-to-Finish link lands on the predecessor's start (e.g. Mon 08:00) and shows on that day, as in MS Project
+      if (msCompat && drv[i] === 'SF' && ef > es) EFd[i] = c.uDay(ef) + 1;
       t._spanI = ef - es;
     }
     let pfD = start;

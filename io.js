@@ -145,7 +145,8 @@
     // MS Project schedules from the project start unless a status date is set (CurrentDate is just 'today')
     const st = txt(root, 'StatusDate');
     p.dataDate = st && !/^1984|^2149|NA/.test(st) ? st.slice(0, 10) : p.start;
-    if (!(st && !/^1984|^2149|NA/.test(st))) { p.settings = p.settings || {}; p.settings.noDataDate = true; } // MS Project without a status date does not push work to the data date
+    if (!(st && !/^1984|^2149|NA/.test(st))) { p.settings = p.settings || {}; p.settings.noDataDate = true; }
+    p.settings = p.settings || {}; p.settings.msCompat = true; // keep every date exactly as in the source file // MS Project without a status date does not push work to the data date
     // calendars
     const calUid = txt(root, 'CalendarUID') || '1';
     const cals = kids(one(root, 'Calendars'), 'Calendar');
@@ -278,6 +279,7 @@
     const d10 = s => (s || '').slice(0, 10);
     p.start = d10(proj.plan_start_date) || d10(proj.last_recalc_date) || p.start;
     p.dataDate = d10(proj.last_recalc_date) || p.start;
+    p.settings = p.settings || {}; p.settings.msCompat = true;
     const cal = (tables.CALENDAR || []).find(c => c.default_flag === 'Y') || (tables.CALENDAR || [])[0];
     const hpd = cal && +cal.day_hr_cnt ? +cal.day_hr_cnt : 8;
     p.calendar.hoursPerDay = hpd;
