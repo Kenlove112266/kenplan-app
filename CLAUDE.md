@@ -28,10 +28,10 @@
   - `src/ui.js` หน้าหลัก (ตาราง+Gantt canvas, แผงรายละเอียด, เมนู, ธีม 16 แบบ, อัปเดต) · ส่งต่อให้โมดูลอื่นผ่าน `window.KPI` / `KPV`
   - `views2.js` Usage/Team Planner/Network/Calendar · `views3.js` PDF (renderSVG + printDialog แบบตัวอย่างเรียลไทม์), Excel, รายงาน, Monte Carlo, นำเสนอ
   - `views4.js` Snapshot/นำเข้า Excel-CSV-BOQ · `views5.js` เผยแพร่เว็บ · `views6.js` Master Schedule (Gantt+S-Curve+ตาราง %), การเงิน/IPC/VO, Task Board, เทมเพลตบ้าน 2 ชั้น, ลากไฟล์วาง
-  - `views7.js` Look Ahead · บันทึกหน้างาน (สภาพอากาศ/แรงงาน/เครื่องจักร/ปัญหา/รูปถ่าย/รายงานประจำวัน) · รายจ่าย/วัสดุ/จัดซื้อ · Cash Flow/EVM · ความล่าช้า/คาดการณ์/EOT/ค่าปรับ · กราฟสถานะหน้าภาพรวม (`KPV.dashExtra`) · ส่งออก P6 (`KPV.exportP6`, `KPIO.toPMXML/toXER`)
+  - `views7.js` Look Ahead + แผน 3 สัปดาห์ (`K.EXT.tw`: เลือกสัปดาห์เริ่ม จันทร์–อาทิตย์ × 3, รวมงานที่เสร็จแล้ว, PDF A3) · บันทึกหน้างาน (สภาพอากาศ/แรงงาน/เครื่องจักร/ปัญหา/รูปถ่าย/รายงานประจำวัน) · รายจ่าย/วัสดุ/จัดซื้อ · Cash Flow/EVM · ความล่าช้า/คาดการณ์/EOT/ค่าปรับ · กราฟสถานะหน้าภาพรวม (`KPV.dashExtra`) · ส่งออก P6 (`KPV.exportP6`, `KPIO.toPMXML/toXER`)
   - `datebox.js` ช่องกรอกวันที่ไทย · `license.js` ระบบ ID · `reg-worker/worker.js` เซิร์ฟเวอร์ล็อกเครื่อง (Cloudflare)
   - `build/build.sh` (electron-builder dir + resedit + makensis → `dist/KenPlan_Setup_vX.exe` แล้วเรียก `ui-pack.sh`) · `build/ui-pack.sh` (ทำ `dist/kenplan-app/`)
-  - `test/` สคริปต์ทดสอบ (รันด้วย `xvfb-run -a npx electron --no-sandbox test/xxx.js`): t1–t6 เทียบวันกับ MS Project, v7 หน้าใหม่ชุด views7 (+PDF/Excel/P6), pdf4 ส่งออก PDF จริง, shot2 (+SCRIPT=…) จับภาพ, v6 หน้าใหม่, date2/3 พิมพ์วันที่, lic/reg ระบบ ID, upd4 อัปเดต
+  - `test/` สคริปต์ทดสอบ (รันด้วย `xvfb-run -a npx electron --no-sandbox test/xxx.js`): t1–t6 เทียบวันกับ MS Project, v7 หน้าใหม่ชุด views7 (+PDF/Excel/P6), tw แผน 3 สัปดาห์, pdf4 ส่งออก PDF จริง, shot2 (+SCRIPT=…) จับภาพ, v6 หน้าใหม่, date2/3 พิมพ์วันที่, lic/reg ระบบ ID, upd4 อัปเดต
 
 ## ขั้นตอนส่งอัปเดตหน้าจอ
 1. เพิ่มเลข `version` ใน package.json

@@ -109,8 +109,13 @@
   //  LOOK AHEAD
   // =====================================================================
   const LA = { weeks: 3, grp: '', crit: false, done: false };
-  function lookData(p) {
-    const d0 = DN(p.dataDate), d1 = d0 + LA.weeks * 7 - 1;
+  // Three Week Schedule: pick any week (past or future) → that week + the next 2 weeks (Monday start)
+  const TW = { w0: null, grp: '', crit: false, done: true };
+  const monday = d => d - (((d - 4) % 7) + 7) % 7;
+  const projWeek = (p, d) => Math.floor((monday(d) - monday(p._r.start)) / 7) + 1;
+  function lookRange(p, mode) { if (mode === 'tw') { const S = TW; if (S.w0 == null) S.w0 = monday(DN(p.dataDate)) - 7; return { S, d0: S.w0, d1: S.w0 + 20 }; } const d0 = DN(p.dataDate); return { S: LA, d0, d1: d0 + LA.weeks * 7 - 1 }; }
+  function lookData(p, mode) {
+    const R0 = lookRange(p, mode), LA = R0.S, d0 = R0.d0, d1 = R0.d1;
     let idx = p.tasks.map((t, i) => i);
     if (LA.grp !== '') { const i = +LA.grp, e = KP.descEnd(p, i); idx = idx.filter(j => j > i && j < e); }
     const keep = new Set();
@@ -118,15 +123,16 @@
     const rows = [...keep].sort((a, b) => a - b).map(j => p.tasks[j]);
     const mats = costs(p).mat.filter(m => { const n = matNeed(p, m); const ob = n - (+m.lead || 0); return (+m.recv || 0) < (+m.qty || 0) && ((ob >= d0 && ob <= d1) || (n >= d0 && n <= d1) || ob < d0); });
     const iss = site(p).issues.filter(x => x.status !== 'ปิดแล้ว' && (!x.task || rows.some(t => t.code === x.task || String(t.uid) === String(x.task))));
-    return { d0, d1, rows, mats, iss };
+    return { d0, d1, rows, mats, iss, mode };
   }
   function lookGrid(p, D, dw, forPrint) {
+    const ddn = DN(p.dataDate);
     const cal = p._r.cal, days = []; for (let d = D.d0; d <= D.d1; d++) days.push(d);
     const wk = []; for (let i = 0; i < days.length; i += 7) wk.push(days.slice(i, i + 7));
     const th = 'style="background:#1e3a8a;color:#fff;padding:4px 6px;font-weight:600;font-size:12px;border:1px solid #2b4aa0"';
     let h = '<table class="la" style="border-collapse:collapse;table-layout:fixed;font-size:12px"><colgroup><col style="width:70px"><col style="width:' + (forPrint ? 300 : 330) + 'px"><col style="width:78px"><col style="width:78px"><col style="width:44px"><col style="width:42px"><col style="width:46px"><col style="width:' + (forPrint ? 90 : 110) + 'px">' + days.map(() => '<col style="width:' + dw + 'px">').join('') + '</colgroup><thead><tr><th ' + th + ' rowspan="2">รหัส</th><th ' + th + ' rowspan="2">ชื่องาน</th><th ' + th + ' rowspan="2">เริ่ม</th><th ' + th + ' rowspan="2">เสร็จ</th><th ' + th + ' rowspan="2">วัน</th><th ' + th + ' rowspan="2">%</th><th ' + th + ' rowspan="2">Float</th><th ' + th + ' rowspan="2">ผู้รับผิดชอบ</th>' +
-      wk.map((w, i) => '<th ' + th.replace('padding:4px 6px', 'padding:3px 2px;text-align:center') + ' colspan="' + w.length + '">สัปดาห์ ' + (i + 1) + ' · ' + esc(F(w[0])) + '</th>').join('') + '</tr><tr>' +
-      days.map(d => { const dt = new Date(d * 864e5); return '<th style="background:' + (cal.isWork(d) ? '#2b4aa0' : '#64748b') + ';color:#fff;font-size:10px;font-weight:500;padding:2px 0;text-align:center;border:1px solid #2b4aa0">' + dt.getUTCDate() + '</th>'; }).join('') + '</tr></thead><tbody>';
+      wk.map((w, i) => '<th ' + th.replace('padding:4px 6px', 'padding:3px 2px;text-align:center') + ' colspan="' + w.length + '">' + (D.mode === 'tw' ? 'สัปดาห์ที่ ' + projWeek(p, w[0]) + ' · ' + esc(F(w[0])) + ' – ' + esc(F(w[w.length - 1])) : 'สัปดาห์ ' + (i + 1) + ' · ' + esc(F(w[0]))) + '</th>').join('') + '</tr><tr>' +
+      days.map(d => { const dt = new Date(d * 864e5); return '<th' + (d === ddn ? ' title="Data Date"' : '') + ' style="background:' + (d === ddn ? '#dc2626' : cal.isWork(d) ? '#2b4aa0' : '#64748b') + ';color:#fff;font-size:10px;font-weight:500;padding:2px 0;text-align:center;border:1px solid #2b4aa0">' + dt.getUTCDate() + '</th>'; }).join('') + '</tr></thead><tbody>';
     for (const t of D.rows) {
       if (t._sum) { h += '<tr><td colspan="' + (8 + days.length) + '" style="background:#e8eefb;color:#1e3a8a;font-weight:700;padding:4px 6px;padding-left:' + (6 + (t.level - 1) * 12) + 'px;border-bottom:1px solid #cdd8f0">' + esc(t.name) + '</td></tr>'; continue; }
       const col = t._crit ? '#ef4444' : '#3b82f6', donePart = Math.round((t._ef - t._es + 1) * (+t.pct || 0) / 100) + t._es - 1;
@@ -135,25 +141,30 @@
     }
     return h + '</tbody></table>';
   }
-  K.EXT.look = function () {
-    const p = P(), OV = K.OV, D = lookData(p);
+  K.EXT.look = () => lookView('la');
+  K.EXT.tw = () => lookView('tw');
+  function lookView(mode) {
+    const p = P(), OV = K.OV, D = lookData(p, mode), LA = lookRange(p, mode).S, tw = mode === 'tw', V = tw ? K.EXT.tw : K.EXT.look;
+    const ttl = tw ? 'แผนงาน 3 สัปดาห์ (Three Week Schedule)' : 'Look Ahead ' + LA.weeks + ' สัปดาห์';
+    let wkOpts = ''; if (tw) { const a0 = monday(p._r.start) - 7, a1 = Math.max(monday(p._r.finish), monday(DN(p.dataDate))) + 7; for (let w = a0; w <= a1; w += 7) wkOpts += '<option value="' + w + '"' + (w === LA.w0 ? ' selected' : '') + '>เริ่มสัปดาห์ที่ ' + projWeek(p, w) + ' · ' + esc(F(w)) + (w <= DN(p.dataDate) && DN(p.dataDate) < w + 7 ? ' (สัปดาห์นี้)' : '') + '</option>'; }
     const groups = p.tasks.map((t, i) => [t, i]).filter(([t]) => t._sum && t.level === 1);
     const n = D.rows.filter(t => !t._sum).length;
-    OV.innerHTML = '<div class="vh"><div><h2>Look Ahead ' + LA.weeks + ' สัปดาห์</h2><p>งานที่ต้องทำช่วง ' + esc(F(D.d0)) + ' – ' + esc(F(D.d1)) + ' (นับจาก Data Date) · ' + n + ' งาน · สีแดง = งานวิกฤต · สีเขียว = ส่วนที่ทำแล้ว</p></div><div class="act">' +
-      '<select id="laW" style="height:32px">' + opt([[1, '1 สัปดาห์'], [2, '2 สัปดาห์'], [3, '3 สัปดาห์'], [4, '4 สัปดาห์'], [6, '6 สัปดาห์'], [8, '8 สัปดาห์']], LA.weeks) + '</select>' +
+    OV.innerHTML = '<div class="vh"><div><h2>' + ttl + '</h2><p>' + (tw ? 'สัปดาห์ที่ ' + projWeek(p, D.d0) + '–' + projWeek(p, D.d1) + ' · ' + esc(F(D.d0)) + ' – ' + esc(F(D.d1)) + ' · ช่องวันสีแดง = Data Date · ' : 'งานที่ต้องทำช่วง ' + esc(F(D.d0)) + ' – ' + esc(F(D.d1)) + ' (นับจาก Data Date) · ') + n + ' งาน · สีแดง = งานวิกฤต · สีเขียว = ส่วนที่ทำแล้ว</p></div><div class="act">' +
+      (tw ? '<button class="btn" id="twPrev" title="ย้อน 1 สัปดาห์">◀</button><select id="twW" style="height:32px">' + wkOpts + '</select><button class="btn" id="twNext" title="ถัดไป 1 สัปดาห์">▶</button><button class="btn" id="twNow">สัปดาห์ที่แล้ว–หน้า</button>' : '<select id="laW" style="height:32px">' + opt([[1, '1 สัปดาห์'], [2, '2 สัปดาห์'], [3, '3 สัปดาห์'], [4, '4 สัปดาห์'], [6, '6 สัปดาห์'], [8, '8 สัปดาห์']], LA.weeks) + '</select>') +
       '<select id="laG" style="height:32px;max-width:220px"><option value="">ทุกหมวดงาน</option>' + groups.map(([t, i]) => '<option value="' + i + '"' + (String(i) === LA.grp ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select>' +
       '<label class="chip"><input type="checkbox" id="laC"' + (LA.crit ? ' checked' : '') + '> เฉพาะวิกฤต</label><label class="chip"><input type="checkbox" id="laD"' + (LA.done ? ' checked' : '') + '> รวมงานที่เสร็จแล้ว</label>' +
       '<button class="btn" id="laX">' + K.ic('dl') + 'Excel</button><button class="btn pri" id="laP">' + K.ic('print') + 'PDF</button></div></div>' +
       '<div class="box" style="overflow:auto;background:#fff;color:#1b2438">' + (n ? lookGrid(p, D, 22) : '<p style="color:#64748b">ไม่มีงานในช่วงนี้</p>') + '</div>' +
       '<div class="grid2"><div class="box"><h3>วัสดุที่ต้องสั่ง / ต้องได้รับในช่วงนี้</h3>' + (D.mats.length ? '<table class="dt"><tr><th>วัสดุ</th><th>งาน</th><th>ต้องสั่งภายใน</th><th>ต้องใช้</th><th>ยังขาด</th></tr>' + D.mats.map(m => { const nd = matNeed(p, m), ob = nd - (+m.lead || 0); return '<tr><td>' + esc(m.name) + '</td><td>' + esc(taskLabel(p, m.task)) + '</td><td class="' + (ob < D.d0 ? 'neg' : '') + '">' + esc(F(ob)) + '</td><td>' + esc(F(nd)) + '</td><td>' + m0((+m.qty || 0) - (+m.recv || 0)) + ' ' + esc(m.unit || '') + '</td></tr>'; }).join('') + '</table>' : '<p class="mut">ไม่มี (เพิ่มรายการวัสดุได้ที่ "รายจ่าย/วัสดุ")</p>') + '</div>' +
       '<div class="box"><h3>ปัญหาที่ยังเปิดอยู่ของงานช่วงนี้</h3>' + (D.iss.length ? '<table class="dt"><tr><th>เลขที่</th><th>เรื่อง</th><th>ผู้รับผิดชอบ</th><th>กำหนดแก้</th></tr>' + D.iss.map(x => '<tr><td>' + esc(x.no) + '</td><td>' + esc(x.title) + '</td><td>' + esc(x.owner || '') + '</td><td class="' + (x.due && DN(x.due) < DN(p.dataDate) ? 'neg' : '') + '">' + esc(x.due ? F(DN(x.due)) : '') + '</td></tr>').join('') + '</table>' : '<p class="mut">ไม่มีปัญหาค้าง</p>') + '</div></div>';
-    $('#laW').onchange = e => { LA.weeks = +e.target.value; K.EXT.look(); };
-    $('#laG').onchange = e => { LA.grp = e.target.value; K.EXT.look(); };
-    $('#laC').onchange = e => { LA.crit = e.target.checked; K.EXT.look(); };
-    $('#laD').onchange = e => { LA.done = e.target.checked; K.EXT.look(); };
-    on('#laP', () => { const days = LA.weeks * 7, size = days > 28 ? 'A3' : 'A4', avail = (size === 'A3' ? 1500 : 1040) - 748; printDoc('Look Ahead ' + LA.weeks + ' สัปดาห์ (' + F(D.d0) + ' – ' + F(D.d1) + ')', lookGrid(p, D, Math.max(10, Math.min(24, Math.floor(avail / days))), true) + (D.mats.length ? '<h2>วัสดุที่ต้องสั่ง / ต้องได้รับ</h2><table><thead><tr><th>วัสดุ</th><th>งาน</th><th>ต้องสั่งภายใน</th><th>ต้องใช้</th><th class="r">ยังขาด</th></tr></thead>' + D.mats.map(m => { const nd = matNeed(p, m); return '<tr><td>' + esc(m.name) + '</td><td>' + esc(taskLabel(p, m.task)) + '</td><td>' + esc(F(nd - (+m.lead || 0))) + '</td><td>' + esc(F(nd)) + '</td><td class="r">' + m0((+m.qty || 0) - (+m.recv || 0)) + ' ' + esc(m.unit || '') + '</td></tr>'; }).join('') + '</table>' : ''), { landscape: true, size }); });
-    on('#laX', () => { const days = []; for (let d = D.d0; d <= D.d1; d++) days.push(d); xlsx('Look Ahead', [{ name: 'Look Ahead', head: ['รหัส', 'ชื่องาน', 'เริ่ม', 'เสร็จ', 'วัน', '%', 'Float', 'ผู้รับผิดชอบ'].concat(days.map(d => F(d))), rows: D.rows.map(t => t._sum ? ['', t.name] : [t.code || '', t.name, F(t._es), F(t._ef), t._ms ? 0 : t._d, +t.pct || 0, t._tf, t.owner || ''].concat(days.map(d => d >= t._es && d <= t._ef ? (t._crit ? '■ วิกฤต' : '■') : ''))), widths: [10, 40, 12, 12, 6, 6, 7, 16].concat(days.map(() => 7)) }]); });
-  };
+    if (tw) { $('#twW').onchange = e => { LA.w0 = +e.target.value; V(); }; on('#twPrev', () => { LA.w0 -= 7; V(); }); on('#twNext', () => { LA.w0 += 7; V(); }); on('#twNow', () => { LA.w0 = monday(DN(p.dataDate)) - 7; V(); }); }
+    else $('#laW').onchange = e => { LA.weeks = +e.target.value; V(); };
+    $('#laG').onchange = e => { LA.grp = e.target.value; V(); };
+    $('#laC').onchange = e => { LA.crit = e.target.checked; V(); };
+    $('#laD').onchange = e => { LA.done = e.target.checked; V(); };
+    on('#laP', () => { const days = D.d1 - D.d0 + 1, size = (tw || days > 28) ? 'A3' : 'A4', avail = (size === 'A3' ? 1500 : 1040) - 748; printDoc(ttl + ' (' + F(D.d0) + ' – ' + F(D.d1) + ')', lookGrid(p, D, Math.max(10, Math.min(24, Math.floor(avail / days))), true) + (D.mats.length ? '<h2>วัสดุที่ต้องสั่ง / ต้องได้รับ</h2><table><thead><tr><th>วัสดุ</th><th>งาน</th><th>ต้องสั่งภายใน</th><th>ต้องใช้</th><th class="r">ยังขาด</th></tr></thead>' + D.mats.map(m => { const nd = matNeed(p, m); return '<tr><td>' + esc(m.name) + '</td><td>' + esc(taskLabel(p, m.task)) + '</td><td>' + esc(F(nd - (+m.lead || 0))) + '</td><td>' + esc(F(nd)) + '</td><td class="r">' + m0((+m.qty || 0) - (+m.recv || 0)) + ' ' + esc(m.unit || '') + '</td></tr>'; }).join('') + '</table>' : ''), { landscape: true, size }); });
+    on('#laX', () => { const days = []; for (let d = D.d0; d <= D.d1; d++) days.push(d); xlsx(tw ? 'Three Week Schedule' : 'Look Ahead', [{ name: tw ? 'Three Week' : 'Look Ahead', head: ['รหัส', 'ชื่องาน', 'เริ่ม', 'เสร็จ', 'วัน', '%', 'Float', 'ผู้รับผิดชอบ'].concat(days.map(d => F(d))), rows: D.rows.map(t => t._sum ? ['', t.name] : [t.code || '', t.name, F(t._es), F(t._ef), t._ms ? 0 : t._d, +t.pct || 0, t._tf, t.owner || ''].concat(days.map(d => d >= t._es && d <= t._ef ? (t._crit ? '■ วิกฤต' : '■') : ''))), widths: [10, 40, 12, 12, 6, 6, 7, 16].concat(days.map(() => 7)) }]); });
+  }
 
   // =====================================================================
   //  SITE: daily log, weather, manpower, machinery, issues, photos
