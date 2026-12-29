@@ -41,13 +41,36 @@
 
   // ---- calendar ----
   class Cal {
-    constructor(cal, from, to) {
+    // U = work-time units per duration day. U = 1: whole days (normal). U = minutes per day: weekdays may have different hours
+    // (e.g. Saturday 9 h in an MS Project file) and tasks may start/finish part-way through a day, as in MS Project.
+    constructor(cal, from, to, U, hpd) {
       this.work = (cal && cal.workDays) || [false, true, true, true, true, true, false];
       this.hol = new Set(((cal && cal.holidays) || []).map(h => dn(h.date || h)).filter(x => x != null));
       this.from = from; this.to = to; this.list = [];
       for (let d = from; d <= to; d++) if (this.isWork(d)) this.list.push(d);
       if (!this.list.length) this.list.push(from);
+      this.U = U || 1;
+      if (this.U > 1) {
+        const dh = (cal && cal.dayHours) || [], h0 = +(cal && cal.hoursPerDay) || hpd || 8;
+        const cap = [0, 1, 2, 3, 4, 5, 6].map(w => Math.max(1, Math.round((dh[w] != null && +dh[w] > 0 ? +dh[w] : h0) * 60)));
+        const a = this.list, cs = new Float64Array(a.length + 1); let acc = 0;
+        for (let i = 0; i < a.length; i++) { cs[i] = acc; acc += cap[wd(a[i])]; } cs[a.length] = acc;
+        this.cs = cs;
+      }
     }
+    // ---- work-time positions (units). Even calendars: position = working-day index ----
+    uStart(i) { if (this.U === 1) return i; const n = this.list.length; if (i < 0) return i * this.U; if (i > n) return this.cs[n] + (i - n) * this.U; return this.cs[i]; }
+    uIdx(d) { return this.uStart(this.idx(d)); }             // start of the first working day >= d
+    uEnd(d) { return this.uStart(this.idxFloor(d) + 1); }      // end of the last working day <= d
+    posIndex(pos) {
+      if (this.U === 1) return pos;
+      const cs = this.cs, n = this.list.length;
+      if (pos < 0) return Math.floor(pos / this.U);
+      if (pos >= cs[n]) return n + Math.floor((pos - cs[n]) / this.U);
+      let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cs[m] <= pos) lo = m; else hi = m - 1; } return lo;
+    }
+    uDay(pos) { return this.day(this.posIndex(pos)); }        // day in which work at position pos happens
+    uDayEnd(pos) { return this.day(this.posIndex(pos - 1)); } // day in which work ending at pos ends
     isWork(d) { return !!this.work[wd(d)] && !this.hol.has(d); }
     // index of first work day >= d
     idx(d) {
@@ -115,11 +138,22 @@
   // ---- CPM (multi-calendar, index arithmetic per task calendar) ----
   const LTYPES = ['FS', 'SS', 'FF', 'SF'];
   const calCache = new Map();
-  function getCal(cal, from, to) {
-    const key = JSON.stringify([(cal && cal.workDays) || null, (cal && cal.holidays) || null, from, to]);
+  function getCal(cal, from, to, U, hpd) {
+    const key = JSON.stringify([(cal && cal.workDays) || null, (cal && cal.holidays) || null, from, to, U || 1, U > 1 ? [(cal && cal.dayHours) || null, (cal && cal.hoursPerDay) || hpd] : 0]);
     let c = calCache.get(key);
-    if (!c) { c = new Cal(cal, from, to); if (calCache.size > 40) calCache.clear(); calCache.set(key, c); }
+    if (!c) { c = new Cal(cal, from, to, U, hpd); if (calCache.size > 40) calCache.clear(); calCache.set(key, c); }
     return c;
+  }
+  // work-time mode is needed only when a calendar has days of different length, or durations/lags are not whole days
+  function needUnits(p) {
+    const hpd = +p.calendar.hoursPerDay || 8;
+    for (const c of [p.calendar].concat(p.calendars || [])) {
+      const dh = c && c.dayHours; if (!dh) continue; const h0 = +c.hoursPerDay || hpd;
+      for (let w = 0; w < 7; w++) if (c.workDays && c.workDays[w] && dh[w] != null && Math.abs(+dh[w] - hpd) > 1e-6) return true;
+      if (Math.abs(h0 - hpd) > 1e-6) return true;
+    }
+    for (const t of p.tasks) { if (Math.abs((+t.dur || 0) - Math.round(+t.dur || 0)) > 1e-9) return true; for (const l of (t.preds || [])) if (Math.abs((+l.lag || 0) - Math.round(+l.lag || 0)) > 1e-9) return true; }
+    return false;
   }
   const spanOf = t => Math.max(0, Math.round(+t.dur || 0)) + ((t.splits || []).reduce((a, s) => a + Math.max(0, +s.gap || 0), 0));
   function schedule(p, opt) {
@@ -133,9 +167,10 @@
     if (!opt.fast) for (const t of T) for (const k of ['aStart', 'aFinish', 'consDate', 'blStart', 'blFinish', 'mStart', 'deadline']) { const v = dn(t[k]); if (v != null) { minD = Math.min(minD, v); maxD = Math.max(maxD, v); } }
     let totalDur = 0; for (const t of T) totalDur += spanOf(t) + Math.abs(lagSum(t)) + (+t.lvl || 0);
     const from = opt.range ? opt.range[0] : minD - 60, to = opt.range ? opt.range[1] : maxD + Math.ceil(totalDur * 7 / 5) + 800;
-    const base = getCal(p.calendar, from, to);
+    const hpdP = +p.calendar.hoursPerDay || 8, U = (opt.units || needUnits(p)) ? Math.round(hpdP * 60) : 1; // opt.units: tests only
+    const base = getCal(p.calendar, from, to, U, hpdP);
     const cals = { '': base };
-    for (const c of (p.calendars || [])) cals[c.id] = getCal(c, from, to);
+    for (const c of (p.calendars || [])) cals[c.id] = getCal(c, from, to, U, hpdP);
     const calOf = t => (t.cal && cals[t.cal]) || base;
     const uidIdx = new Map(); T.forEach((t, i) => uidIdx.set(t.uid, i));
     const summ = T.map(t => false);
@@ -149,7 +184,7 @@
       for (const l of (t.preds || [])) {
         const a = uidIdx.get(l.uid); if (a == null || a === i) continue;
         const froms = summ[a] ? leavesOf(a) : [a], tos = summ[i] ? leavesOf(i) : [i];
-        for (const f of froms) for (const k of tos) if (f !== k) { const e = { type: l.type || 'FS', lag: Math.round(+l.lag || 0) }; succ[f].push(Object.assign({ j: k }, e)); pred[k].push(Object.assign({ j: f }, e)); }
+        for (const f of froms) for (const k of tos) if (f !== k) { const e = { type: l.type || 'FS', lag: Math.round((+l.lag || 0) * U) }; succ[f].push(Object.assign({ j: k }, e)); pred[k].push(Object.assign({ j: f }, e)); }
       }
     });
     const indeg = new Array(n).fill(0), order = [], q = [];
@@ -160,47 +195,54 @@
     const cycle = order.length < leafCount;
     if (cycle) { const seen = new Set(order); for (let i = 0; i < n; i++) if (!summ[i] && !seen.has(i)) order.push(i); }
 
-    const ESd = new Array(n), EFd = new Array(n), LSd = new Array(n), LFd = new Array(n), TF = new Array(n), FFl = new Array(n), D = new Array(n), SP = new Array(n), esI = new Array(n), lfI = new Array(n);
+    const ESd = new Array(n), EFd = new Array(n), LSd = new Array(n), LFd = new Array(n), TF = new Array(n), FFl = new Array(n), D = new Array(n), SP = new Array(n), esI = new Array(n), efI = new Array(n), lfI = new Array(n), drv = new Array(n);
+    const durU = t => U === 1 ? Math.max(0, Math.round(+t.dur || 0)) : Math.max(0, Math.round((+t.dur || 0) * U));
+    const spanU = t => durU(t) + ((t.splits || []).reduce((a, s) => a + Math.max(0, Math.round((+s.gap || 0) * U)), 0));
+    // position of another task's start/finish on calendar c (exact when both use the same calendar)
+    const pS = (j, c) => calOf(T[j]) === c && esI[j] != null ? esI[j] : c.uIdx(ESd[j]);
+    const pF = (j, c) => calOf(T[j]) === c && efI[j] != null ? efI[j] : c.uIdx(EFd[j]);
     // forward pass
     for (const i of order) {
       const t = T[i], c = calOf(t);
-      const d = Math.max(0, Math.round(+t.dur || 0)); D[i] = d;
-      const sp = d === 0 ? 0 : spanOf(t); SP[i] = sp;
-      const as = dn(t.aStart), af = dn(t.aFinish), ddI = c.idx(dd);
-      let es = c.idx(start);
-      if (as != null) es = c.idx(as);
-      else if (t.manual && dn(t.mStart) != null) es = c.idx(dn(t.mStart));
+      const d = U === 1 ? Math.max(0, Math.round(+t.dur || 0)) : Math.max(0, Math.round((+t.dur || 0) * 100) / 100); D[i] = d;
+      const dU = durU(t), sp = dU === 0 ? 0 : spanU(t); SP[i] = sp;
+      const as = dn(t.aStart), af = dn(t.aFinish), ddI = c.uIdx(dd);
+      const cd0 = dn(t.consDate);
+      // like MS Project: a Start-No-Earlier-Than / Must-Start-On date may be before the project start
+      let es = cd0 != null && (t.cons === 'SNET' || t.cons === 'MSO') ? c.uIdx(cd0) : c.uIdx(start);
+      if (as != null) es = c.uIdx(as);
+      else if (t.manual && dn(t.mStart) != null) es = c.uIdx(dn(t.mStart));
       else {
         for (const e of pred[i]) {
           if (ESd[e.j] == null) continue;
           let v;
-          if (e.type === 'SS') v = c.idx(ESd[e.j]) + e.lag;
-          else if (e.type === 'FF') v = c.idx(EFd[e.j]) + e.lag - sp;
-          else if (e.type === 'SF') v = c.idx(ESd[e.j]) + e.lag - sp;
-          else v = c.idx(EFd[e.j]) + e.lag;
-          if (v > es) es = v;
+          if (e.type === 'SS') v = pS(e.j, c) + e.lag;
+          else if (e.type === 'FF') v = pF(e.j, c) + e.lag - sp;
+          else if (e.type === 'SF') v = pS(e.j, c) + e.lag - sp;
+          else v = pF(e.j, c) + e.lag;
+          if (v > es) { es = v; drv[i] = e.type; }
         }
         const cd = dn(t.consDate);
         if (cd != null) {
-          if (t.cons === 'SNET' && c.idx(cd) > es) es = c.idx(cd);
-          if (t.cons === 'MSO') es = c.idx(cd);
-          if (t.cons === 'FNET' && c.idxFloor(cd) + 1 - sp > es) es = c.idxFloor(cd) + 1 - sp;
-          if (t.cons === 'MFO') es = c.idxFloor(cd) + 1 - sp;
+          if (t.cons === 'SNET' && c.uIdx(cd) > es) { es = c.uIdx(cd); drv[i] = 'C'; }
+          if (t.cons === 'MSO') { es = c.uIdx(cd); drv[i] = 'C'; }
+          if (t.cons === 'FNET' && c.uEnd(cd) - sp > es) es = c.uEnd(cd) - sp;
+          if (t.cons === 'MFO') es = c.uEnd(cd) - sp;
         }
-        if (!(+t.pct > 0) && !p.settings.noDataDate && es < ddI) es = ddI;
-        if (+t.lvl > 0) es += Math.round(+t.lvl);
+        if (!(+t.pct > 0) && !p.settings.noDataDate && es < ddI) { es = ddI; drv[i] = 'D'; }
+        if (+t.lvl > 0) es += Math.round(+t.lvl * U);
       }
       let ef;
       if (sp === 0) ef = es;
-      else if (af != null && +t.pct >= 100) ef = Math.max(es + 1, c.idxFloor(af) + 1);
+      else if (af != null && +t.pct >= 100) ef = Math.max(es + U, c.uEnd(af));
       else if (as != null && +t.pct > 0) {
-        const rem = Math.max(0, Math.ceil(d * (1 - Math.min(100, +t.pct) / 100)));
+        const rem = Math.max(0, Math.ceil(dU * (1 - Math.min(100, +t.pct) / 100)));
         const done = es + (sp - rem);
         ef = rem === 0 ? done : Math.max(done, ddI) + rem;
       } else ef = es + sp;
-      esI[i] = es;
-      ESd[i] = c.day(es);
-      EFd[i] = ef > es ? c.day(ef - 1) + 1 : (es > 0 ? Math.min(ESd[i], c.day(es - 1) + 1) : ESd[i]);
+      esI[i] = es; efI[i] = ef;
+      ESd[i] = c.uDay(es);
+      EFd[i] = ef > es ? c.uDayEnd(ef) + 1 : (es > 0 ? Math.min(ESd[i], c.uDayEnd(es) + 1) : ESd[i]);
       t._spanI = ef - es;
     }
     let pfD = start;
@@ -208,60 +250,71 @@
     const dl = dn(p.deadline);
     const limD = dl != null ? dl + 1 : pfD;
     // backward pass
+    const lsI = new Array(n);
+    const qS = (j, c) => calOf(T[j]) === c && lsI[j] != null ? lsI[j] : c.uIdx(LSd[j]);
+    const qF = (j, c) => calOf(T[j]) === c && lfI[j] != null ? lfI[j] : c.uIdx(LFd[j]);
     for (let k = order.length - 1; k >= 0; k--) {
       const i = order[k], t = T[i], c = calOf(t), w = t._spanI;
-      let lf = c.idx(limD);
+      let lf = c.uIdx(limD);
       for (const e of succ[i]) {
         if (LSd[e.j] == null) continue;
         const st = T[e.j];
         if (dn(st.aStart) != null && (e.type === 'FS' || e.type === 'SS')) continue;
         if (+st.pct >= 100) continue;
         let v;
-        if (e.type === 'SS') v = c.idx(LSd[e.j]) - e.lag + w;
-        else if (e.type === 'FF') v = c.idx(LFd[e.j]) - e.lag;
-        else if (e.type === 'SF') v = c.idx(LFd[e.j]) - e.lag + w;
-        else v = c.idx(LSd[e.j]) - e.lag;
+        if (e.type === 'SS') v = qS(e.j, c) - e.lag + w;
+        else if (e.type === 'FF') v = qF(e.j, c) - e.lag;
+        else if (e.type === 'SF') v = qF(e.j, c) - e.lag + w;
+        else v = qS(e.j, c) - e.lag;
         if (v < lf) lf = v;
       }
       const cd = dn(t.consDate);
       if (cd != null) {
-        if (t.cons === 'FNLT' && c.idxFloor(cd) + 1 < lf) lf = c.idxFloor(cd) + 1;
-        if (t.cons === 'SNLT' && c.idx(cd) + w < lf) lf = c.idx(cd) + w;
+        if (t.cons === 'FNLT' && c.uEnd(cd) < lf) lf = c.uEnd(cd);
+        if (t.cons === 'SNLT' && c.uIdx(cd) + w < lf) lf = c.uIdx(cd) + w;
       }
-      const tdl = dn(t.deadline); if (tdl != null && c.idxFloor(tdl) + 1 < lf) lf = c.idxFloor(tdl) + 1;
+      const tdl = dn(t.deadline); if (tdl != null && c.uEnd(tdl) < lf) lf = c.uEnd(tdl);
       if (t.cons === 'MSO' || t.cons === 'MFO' || +t.pct >= 100) lf = esI[i] + w;
-      lfI[i] = lf;
-      LFd[i] = lf > 0 ? c.day(lf - 1) + 1 : c.day(lf);
-      LSd[i] = c.day(lf - w);
-      TF[i] = lf - w - esI[i];
+      lfI[i] = lf; lsI[i] = lf - w;
+      LFd[i] = lf > 0 ? c.uDayEnd(lf) + 1 : c.uDay(lf);
+      LSd[i] = c.uDay(lf - w);
+      TF[i] = U === 1 ? lf - w - esI[i] : Math.round((lf - w - esI[i]) / U * 100) / 100;
     }
     // ALAP
-    for (const i of order) { const t = T[i]; if (t.cons === 'ALAP' && !dn(t.aStart) && TF[i] > 0) { const c = calOf(t), w = t._spanI; esI[i] += TF[i]; ESd[i] = c.day(esI[i]); EFd[i] = w > 0 ? c.day(esI[i] + w - 1) + 1 : c.day(esI[i] - 1) + 1; } }
+    for (const i of order) { const t = T[i]; if (t.cons === 'ALAP' && !dn(t.aStart) && TF[i] > 0) { const c = calOf(t), w = t._spanI; esI[i] = lsI[i]; efI[i] = esI[i] + w; ESd[i] = c.uDay(esI[i]); EFd[i] = w > 0 ? c.uDayEnd(esI[i] + w) + 1 : c.uDayEnd(esI[i]) + 1; } }
     // free float
     for (const i of order) {
       const t = T[i], c = calOf(t);
-      let ff = c.idx(limD) - c.idx(EFd[i]);
+      let ff = c.uIdx(limD) - efI[i];
       for (const e of succ[i]) {
         let v;
-        if (e.type === 'SS') v = c.idx(ESd[e.j]) - e.lag - c.idx(ESd[i]);
-        else if (e.type === 'FF') v = c.idx(EFd[e.j]) - e.lag - c.idx(EFd[i]);
-        else if (e.type === 'SF') v = c.idx(EFd[e.j]) - e.lag - c.idx(ESd[i]);
-        else v = c.idx(ESd[e.j]) - e.lag - c.idx(EFd[i]);
+        if (e.type === 'SS') v = pS(e.j, c) - e.lag - esI[i];
+        else if (e.type === 'FF') v = pF(e.j, c) - e.lag - efI[i];
+        else if (e.type === 'SF') v = pF(e.j, c) - e.lag - esI[i];
+        else v = pS(e.j, c) - e.lag - efI[i];
         ff = Math.min(ff, v);
       }
-      FFl[i] = Math.max(0, ff);
+      FFl[i] = Math.max(0, U === 1 ? ff : Math.round(ff / U * 100) / 100);
+    }
+    // dates shown for each leaf (a milestone placed by a predecessor's finish shows on that finish day, like MS Project)
+    const msEndOf = new Array(n), dS = new Array(n), dF = new Array(n);
+    for (let j = 0; j < n; j++) {
+      if (summ[j] || ESd[j] == null) continue; const t = T[j], c = calOf(t);
+      const ms = D[j] === 0; msEndOf[j] = ms && pred[j].length > 0 && dn(t.aStart) == null && !(t.manual && t.mStart) && (drv[j] === 'FS' || drv[j] === 'FF' || drv[j] == null);
+      dS[j] = msEndOf[j] ? c.uDayEnd(esI[j]) : ESd[j]; dF[j] = ms ? dS[j] + 1 : EFd[j];
     }
     // summaries
     for (let i = n - 1; i >= 0; i--) {
       if (!summ[i]) continue;
       let es = Infinity, ef = -Infinity, ls = Infinity, lf = -Infinity, w = 0, wp = 0;
       for (let j = i + 1; j < ends[i]; j++) if (!summ[j]) {
-        es = Math.min(es, ESd[j]); ef = Math.max(ef, EFd[j]); ls = Math.min(ls, LSd[j]); lf = Math.max(lf, LFd[j]);
+        es = Math.min(es, U === 1 ? ESd[j] : dS[j]); ef = Math.max(ef, U === 1 ? EFd[j] : dF[j]); ls = Math.min(ls, LSd[j]); lf = Math.max(lf, LFd[j]);
         const dw = Math.max(1, D[j]); w += dw; wp += dw * (+T[j].pct || 0);
       }
       if (es === Infinity) { es = base.day(base.idx(start)); ef = es; ls = es; lf = es; }
       ESd[i] = es; EFd[i] = ef; LSd[i] = ls; LFd[i] = lf; TF[i] = 0; FFl[i] = 0;
-      D[i] = Math.max(0, base.idx(ef) - base.idx(es));
+      if (U === 1) D[i] = Math.max(0, base.idx(ef) - base.idx(es));
+      else { let a0 = Infinity, b0 = -Infinity; for (let j = i + 1; j < ends[i]; j++) if (!summ[j] && esI[j] != null) { a0 = Math.min(a0, calOf(T[j]) === base ? esI[j] : base.uIdx(ESd[j])); b0 = Math.max(b0, calOf(T[j]) === base ? efI[j] : base.uIdx(EFd[j])); } D[i] = a0 < b0 ? Math.round((b0 - a0) / U * 100) / 100 : 0; }
       T[i].pct = w ? Math.round(wp / w * 10) / 10 : 0;
     }
     const thr = p.settings.critThreshold || 0;
@@ -274,8 +327,8 @@
       t._ef = EFd[i] > ESd[i] ? EFd[i] - 1 : ESd[i];
       t._ls = LSd[i]; t._lf = LFd[i] > LSd[i] ? LFd[i] - 1 : LSd[i];
       if (summ[i] && t._ef < t._es) t._ef = t._es;
-      t._msEnd = ms && pred[i].length > 0 && dn(t.aStart) == null && !(t.manual && t.mStart);
-      if (t._msEnd) { t._es = t._ef = c.day(c.idx(ESd[i]) - 1); t._ls = t._lf = c.day(c.idx(LSd[i]) - 1); }
+      t._msEnd = ms && pred[i].length > 0 && dn(t.aStart) == null && !(t.manual && t.mStart) && (drv[i] === 'FS' || drv[i] === 'FF' || drv[i] == null);
+      if (t._msEnd) { t._es = t._ef = c.uDayEnd(esI[i]); t._ls = t._lf = c.uDayEnd(lsI[i] != null ? lsI[i] : c.uIdx(LSd[i])); }
       t._d = D[i]; t._tf = TF[i]; t._ff = FFl[i];
       t._crit = !summ[i] && TF[i] <= thr && +t.pct < 100;
       t._rem = summ[i] ? null : (+t.pct >= 100 ? 0 : (dn(t.aStart) != null && +t.pct > 0 ? Math.max(0, Math.ceil(D[i] * (1 - t.pct / 100))) : D[i]));
@@ -287,15 +340,15 @@
       if (!summ[i] && D[i] > 0 && (t.splits || []).length && !(+t.pct >= 100 && t.aFinish)) {
         const segs = []; let cur = esI[i], done = 0;
         const sp = (t.splits || []).filter(s => +s.at > 0 && +s.at < D[i] && +s.gap > 0).sort((a, b) => a.at - b.at);
-        for (const s of sp) { segs.push([c.day(cur), c.day(cur + (s.at - done) - 1) + 1]); cur += (s.at - done) + (+s.gap); done = +s.at; }
-        segs.push([c.day(cur), c.day(cur + (D[i] - done) - 1) + 1]);
+        for (const s of sp) { const len = Math.round((s.at - done) * U); segs.push([c.uDay(cur), c.uDayEnd(cur + len) + 1]); cur += len + Math.round(+s.gap * U); done = +s.at; }
+        segs.push([c.uDay(cur), c.uDayEnd(cur + Math.round((D[i] - done) * U)) + 1]);
         t._segs = segs;
       }
       if (!summ[i]) { const dw = Math.max(1, D[i]); wsum += dw; wp += dw * (+t.pct || 0); }
     });
     for (let i = n - 1; i >= 0; i--) if (summ[i]) { let cr = false; for (let j = i + 1; j < ends[i]; j++) if (T[j]._crit) { cr = true; break; } T[i]._crit = cr; }
     const res = {
-      cal: base, cals, calOf, start: base.day(base.idx(start)), finish: Math.max(base.day(base.idx(start)), pfD - 1), cycle,
+      U, cal: base, cals, calOf, start: base.day(base.idx(start)), finish: Math.max(base.day(base.idx(start)), pfD - 1), cycle,
       pct: wsum ? wp / wsum : 0, critCount: T.filter(t => t._crit && !t._sum).length,
       negFloat: T.filter(t => !t._sum && t._tf < 0).length, uidIdx, ends, range: [from, to]
     };

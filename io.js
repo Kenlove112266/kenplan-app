@@ -34,7 +34,7 @@
     L.push('<Name>' + esc(p.name) + '.xml</Name><Title>' + esc(p.name) + '</Title>');
     L.push('<ScheduleFromStart>1</ScheduleFromStart>');
     L.push('<StartDate>' + dt(r.start, '08:00:00') + '</StartDate><FinishDate>' + dt(r.finish, '17:00:00') + '</FinishDate>');
-    L.push('<CurrentDate>' + dt(KP.dn(p.dataDate), '08:00:00') + '</CurrentDate><StatusDate>' + dt(KP.dn(p.dataDate), '08:00:00') + '</StatusDate>');
+    L.push('<CurrentDate>' + dt(KP.dn(p.dataDate), '08:00:00') + '</CurrentDate>' + (p.settings && p.settings.noDataDate ? '' : '<StatusDate>' + dt(KP.dn(p.dataDate), '08:00:00') + '</StatusDate>'));
     L.push('<CalendarUID>1</CalendarUID><DefaultStartTime>08:00:00</DefaultStartTime><DefaultFinishTime>17:00:00</DefaultFinishTime>');
     L.push('<MinutesPerDay>' + mpd + '</MinutesPerDay><MinutesPerWeek>' + mpd * wdays.filter(Boolean).length + '</MinutesPerWeek><DaysPerMonth>20</DaysPerMonth>');
     L.push('<DurationFormat>7</DurationFormat><WorkFormat>2</WorkFormat><NewTasksEstimated>0</NewTasksEstimated><NewTaskStartDate>0</NewTaskStartDate>');
@@ -46,7 +46,10 @@
     const calXml = (c, uid) => {
       const wd = c.workDays || [false, true, true, true, true, true, false];
       const o = ['<Calendar><UID>' + uid + '</UID><Name>' + esc(c.name || ('Calendar ' + uid)) + '</Name><IsBaseCalendar>1</IsBaseCalendar><BaseCalendarUID>-1</BaseCalendarUID><WeekDays>'];
-      for (let d = 0; d < 7; d++) o.push('<WeekDay><DayType>' + (d + 1) + '</DayType><DayWorking>' + (wd[d] ? 1 : 0) + '</DayWorking>' + (wd[d] ? '<WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>' + t2(8 + half) + '</ToTime></WorkingTime><WorkingTime><FromTime>' + t2(9 + half) + '</FromTime><ToTime>' + t2(9 + hpd) + '</ToTime></WorkingTime></WorkingTimes>' : '') + '</WeekDay>');
+      const dh = c.dayHours || [];
+      const wt = h => h > 4 ? '<WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>12:00:00</ToTime></WorkingTime><WorkingTime><FromTime>13:00:00</FromTime><ToTime>' + t2(13 + h - 4) + '</ToTime></WorkingTime></WorkingTimes>' : '<WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>' + t2(8 + h) + '</ToTime></WorkingTime></WorkingTimes>';
+      if (c.dayHours) for (let d = 0; d < 7; d++) o.push('<WeekDay><DayType>' + (d + 1) + '</DayType><DayWorking>' + (wd[d] ? 1 : 0) + '</DayWorking>' + (wd[d] ? wt(+dh[d] > 0 ? +dh[d] : hpd) : '') + '</WeekDay>');
+      else for (let d = 0; d < 7; d++) o.push('<WeekDay><DayType>' + (d + 1) + '</DayType><DayWorking>' + (wd[d] ? 1 : 0) + '</DayWorking>' + (wd[d] ? '<WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>' + t2(8 + half) + '</ToTime></WorkingTime><WorkingTime><FromTime>' + t2(9 + half) + '</FromTime><ToTime>' + t2(9 + hpd) + '</ToTime></WorkingTime></WorkingTimes>' : '') + '</WeekDay>');
       for (const h of (c.holidays || [])) { const d = KP.dn(h.date || h); if (d == null) continue; o.push('<WeekDay><DayType>0</DayType><DayWorking>0</DayWorking><TimePeriod><FromDate>' + dt(d, '00:00:00') + '</FromDate><ToDate>' + dt(d, '23:59:00') + '</ToDate></TimePeriod></WeekDay>'); }
       o.push('</WeekDays></Calendar>'); return o.join('');
     };
@@ -142,22 +145,28 @@
     // MS Project schedules from the project start unless a status date is set (CurrentDate is just 'today')
     const st = txt(root, 'StatusDate');
     p.dataDate = st && !/^1984|^2149|NA/.test(st) ? st.slice(0, 10) : p.start;
+    if (!(st && !/^1984|^2149|NA/.test(st))) { p.settings = p.settings || {}; p.settings.noDataDate = true; } // MS Project without a status date does not push work to the data date
     // calendars
     const calUid = txt(root, 'CalendarUID') || '1';
     const cals = kids(one(root, 'Calendars'), 'Calendar');
     const parseCal = cal => {
       const wdays = [false, true, true, true, true, true, false], hol = [];
       const addRange = (f, t2) => { const a = KP.dn(f), b = KP.dn(t2); if (a == null || b == null) return; for (let d = a; d <= b && d - a < 400; d++) hol.push({ date: KP.ds(d), name: '' }); };
+      const dayH = [null, null, null, null, null, null, null];
+      const hrs = w => { let m = 0; for (const wt of kids(one(w, 'WorkingTimes'), 'WorkingTime')) { const f = txt(wt, 'FromTime'), to = txt(wt, 'ToTime'); if (!f || !to) continue; const a = (+f.slice(0, 2)) * 60 + (+f.slice(3, 5)); let b = (+to.slice(0, 2)) * 60 + (+to.slice(3, 5)); if (b <= a) b += 1440; m += b - a; } return m / 60; };
       for (const w of kids(one(cal, 'WeekDays'), 'WeekDay')) {
         const t = +txt(w, 'DayType'), working = txt(w, 'DayWorking') === '1';
-        if (t >= 1 && t <= 7) wdays[t - 1] = working;
+        if (t >= 1 && t <= 7) { wdays[t - 1] = working; if (working) { const h = hrs(w); if (h > 0) dayH[t - 1] = Math.round(h * 100) / 100; } }
         else if (t === 0 && !working) { const tp = one(w, 'TimePeriod'); if (tp) addRange(txt(tp, 'FromDate'), txt(tp, 'ToDate')); }
       }
       for (const ex of kids(one(cal, 'Exceptions'), 'Exception')) { if (txt(ex, 'DayWorking') === '1') continue; const tp = one(ex, 'TimePeriod'); if (tp) addRange(txt(tp, 'FromDate'), txt(tp, 'ToDate')); }
-      const seen = new Set(); return { name: txt(cal, 'Name'), workDays: wdays, holidays: hol.filter(h => !seen.has(h.date) && seen.add(h.date)) };
+      const seen = new Set(); const out = { name: txt(cal, 'Name'), workDays: wdays, holidays: hol.filter(h => !seen.has(h.date) && seen.add(h.date)) };
+      // keep the hours of each weekday only when they differ from a normal day (e.g. Saturday 9 h) so dates stay exactly as in MS Project
+      if (dayH.some((h, k) => wdays[k] && h != null && Math.abs(h - hpd) > 1e-6)) out.dayHours = dayH.map((h, k) => wdays[k] ? (h == null ? hpd : h) : 0);
+      return out;
     };
     const cal = cals.find(c => txt(c, 'UID') === calUid) || cals[0];
-    if (cal) { const c = parseCal(cal); p.calendar.name = c.name || p.calendar.name; p.calendar.workDays = c.workDays; p.calendar.holidays = c.holidays; }
+    if (cal) { const c = parseCal(cal); p.calendar.name = c.name || p.calendar.name; p.calendar.workDays = c.workDays; p.calendar.holidays = c.holidays; if (c.dayHours) p.calendar.dayHours = c.dayHours; }
     const calById = {};
     for (const c of cals) { if (c === cal || txt(c, 'IsBaseCalendar') !== '1') continue; calById[txt(c, 'UID')] = c; }
     // resources
@@ -196,7 +205,7 @@
       const ms = txt(t, 'Milestone') === '1' && durDays < 0.01;
       const task = KP.newTask(p, {
         uid: +txt(t, 'UID'), name: txt(t, 'Name') || '(ไม่มีชื่อ)', level: +txt(t, 'OutlineLevel') || 1,
-        dur: ms ? 0 : Math.max(isSum ? 0 : 1, Math.round(durDays)), pct: +txt(t, 'PercentComplete') || 0,
+        dur: ms ? 0 : isSum ? Math.max(0, Math.round(durDays)) : (Math.round(durDays * 1000) / 1000 >= 0.001 ? Math.round(durDays * 1000) / 1000 : 1), pct: +txt(t, 'PercentComplete') || 0,
         notes: txt(t, 'Notes'), cost: +txt(t, 'FixedCost') || 0, aCost: +txt(t, 'ActualCost') || 0
       });
       const wbs = txt(t, 'WBS');
@@ -278,8 +287,11 @@
       if (m) {
         const wd = [false, false, false, false, false, false, false];
         const re = /\(0\|\|(\d)\(\)\((.*?)\)\)/gs; let mm, found = false;
+        const dh = [0, 0, 0, 0, 0, 0, 0], tm = x => { const q = x.split(':'); return (+q[0]) + (+q[1] || 0) / 60; };
         while ((mm = re.exec(m[1]))) { found = true; wd[+mm[1] - 1] = /s\|/.test(mm[2]); }
-        if (found && wd.some(Boolean)) p.calendar.workDays = wd;
+        // hours per weekday: take each day's whole section (all its time slots)
+        for (let k = 1; k <= 7; k++) { const a0 = m[1].indexOf('(0||' + k + '()('); if (a0 < 0) continue; let a1 = m[1].length; for (let k2 = 1; k2 <= 7; k2++) { const x = m[1].indexOf('(0||' + k2 + '()(', a0 + 5); if (x > a0 && x < a1) a1 = x; } const sec = m[1].slice(a0, a1); let h = 0; const sl = /(?:f\|([\d:]+)\|s\|([\d:]+)|s\|([\d:]+)\|f\|([\d:]+))/g; let z; while ((z = sl.exec(sec))) { const a = tm(z[2] || z[3]), b = tm(z[1] || z[4]); h += (b > a ? b : b + 24) - a; } dh[k - 1] = Math.round(h * 100) / 100; }
+        if (found && wd.some(Boolean)) { p.calendar.workDays = wd; if (wd.some((w, k) => w && dh[k] > 0 && Math.abs(dh[k] - hpd) > 1e-6)) p.calendar.dayHours = dh.map((h, k) => wd[k] ? (h > 0 ? h : hpd) : 0); }
       }
       const ex = /Exceptions\(\)\((.*)/s.exec(cal.clndr_data);
       if (ex) { const re2 = /\(0\|\|\d+\(d\|(\d+)\)\(\s*\)\)/g; let e2; while ((e2 = re2.exec(ex[1]))) { const n = +e2[1] - 25569; p.calendar.holidays.push({ date: KP.ds(n), name: '' }); } }
@@ -305,7 +317,7 @@
         else if (t.complete_pct_type === 'CP_Drtn' && +t.target_drtn_hr_cnt > 0) pct = Math.round((1 - (+t.remain_drtn_hr_cnt || 0) / +t.target_drtn_hr_cnt) * 100);
         const k = KP.newTask(p, {
           uid: uid++, code: t.task_code || '', name: t.task_name || '', level: lvl,
-          dur: ms ? 0 : Math.max(1, Math.round(durD)), pct: Math.max(0, Math.min(100, pct)),
+          dur: ms ? 0 : (Math.round(durD * 1000) / 1000 >= 0.001 ? Math.round(durD * 1000) / 1000 : 1), pct: Math.max(0, Math.min(100, pct)),
           aStart: d10(t.act_start_date), aFinish: status === 'TK_Complete' ? d10(t.act_end_date) : '',
           cons: CS[t.cstr_type] || 'ASAP', consDate: CS[t.cstr_type] ? d10(t.cstr_date) : ''
         });
@@ -396,8 +408,11 @@
       }
     }
     const fin = 8 + hpd + (hpd > 4 ? 1 : 0);
-    const slots = hpd > 4 ? [['08:00', '12:00'], ['13:00', String(13 + hpd - 4).padStart(2, '0') + ':00']] : [['08:00', String(8 + hpd).padStart(2, '0') + ':00']];
-    return { T, hpd, wbs, acts, rel, slots, d0: n => KP.ds(n) + ' 08:00', d1: n => KP.ds(n) + ' ' + String(Math.min(23, fin)).padStart(2, '0') + ':00' };
+    const hm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h - Math.floor(h)) * 60)).padStart(2, '0');
+    const slotsOf = h => h > 4 ? [['08:00', '12:00'], ['13:00', hm(13 + h - 4)]] : [['08:00', hm(8 + h)]];
+    const slots = slotsOf(hpd), dh = p.calendar.dayHours || [];
+    const daySlots = k => slotsOf(+dh[k] > 0 ? +dh[k] : hpd);
+    return { T, hpd, wbs, acts, rel, slots, daySlots, d0: n => KP.ds(n) + ' 08:00', d1: n => KP.ds(n) + ' ' + String(Math.min(23, fin)).padStart(2, '0') + ':00' };
   }
   const P6CS = { SNET: 'CS_MSOA', SNLT: 'CS_MSOB', FNET: 'CS_MEOA', FNLT: 'CS_MEOB', MSO: 'CS_MSO', MFO: 'CS_MEO', ALAP: 'CS_ALAP' };
   const P6CSX = { SNET: 'Start On or After', SNLT: 'Start On or Before', FNET: 'Finish On or After', FNLT: 'Finish On or Before', MSO: 'Mandatory Start', MFO: 'Mandatory Finish', ALAP: 'As Late As Possible' };
@@ -416,7 +431,7 @@
     table('PROJECT', ['proj_id', 'fy_start_month_num', 'rsrc_self_add_flag', 'allow_complete_flag', 'rsrc_multi_assign_flag', 'checkout_flag', 'project_flag', 'step_complete_flag', 'cost_qty_recalc_flag', 'batch_sum_flag', 'name_sep_char', 'def_complete_pct_type', 'proj_short_name', 'acct_id', 'orig_proj_id', 'source_proj_id', 'base_type_id', 'clndr_id', 'sum_base_proj_id', 'task_code_base', 'task_code_step', 'priority_num', 'wbs_max_sum_level', 'strgy_priority_num', 'last_checksum', 'critical_drtn_hr_cnt', 'def_cost_per_qty', 'last_recalc_date', 'plan_start_date', 'plan_end_date', 'scd_end_date', 'add_date', 'last_tasksum_date', 'fcst_start_date', 'def_duration_type', 'task_code_prefix', 'guid', 'def_qty_type', 'add_by_name', 'web_local_root_path', 'proj_url', 'def_rate_type', 'add_act_remain_flag', 'act_this_per_link_flag', 'def_task_type', 'act_pct_link_flag', 'critical_path_type', 'task_code_prefix_flag', 'def_rollup_dates_flag', 'use_project_baseline_flag', 'rem_target_link_flag', 'reset_planned_flag', 'allow_neg_act_flag', 'sum_assign_level', 'last_fin_dates_id', 'fintmpl_id', 'last_baseline_update_date', 'cr_external_key', 'apply_actuals_date', 'location_id', 'last_schedule_date', 'loaded_scope_level', 'export_flag', 'new_fin_dates_id', 'baselines_to_export', 'baseline_names_to_export', 'next_data_date', 'close_period_flag', 'sum_refresh_date', 'trsrcsum_loaded', 'sumtask_loaded'],
       [{ proj_id: 1, fy_start_month_num: 1, rsrc_self_add_flag: 'Y', allow_complete_flag: 'Y', rsrc_multi_assign_flag: 'Y', checkout_flag: 'N', project_flag: 'Y', step_complete_flag: 'N', cost_qty_recalc_flag: 'N', batch_sum_flag: 'Y', name_sep_char: '.', def_complete_pct_type: 'CP_Drtn', proj_short_name: pshort, clndr_id: 1, task_code_base: 1000, task_code_step: 10, priority_num: 10, wbs_max_sum_level: 0, strgy_priority_num: 100, critical_drtn_hr_cnt: 0, def_cost_per_qty: '0.0000', last_recalc_date: M.d0(KP.dn(p.dataDate)), plan_start_date: M.d0(KP.dn(p.start)), plan_end_date: p.deadline ? M.d1(KP.dn(p.deadline)) : '', scd_end_date: M.d1(r.finish), def_duration_type: 'DT_FixedDUR2', task_code_prefix: 'A', def_qty_type: 'QT_Hour', add_by_name: 'admin', def_rate_type: 'COST_PER_QTY', add_act_remain_flag: 'N', act_this_per_link_flag: 'Y', def_task_type: 'TT_Task', act_pct_link_flag: 'N', critical_path_type: 'CT_TotFloat', task_code_prefix_flag: 'Y', def_rollup_dates_flag: 'Y', use_project_baseline_flag: 'Y', rem_target_link_flag: 'Y', reset_planned_flag: 'N', allow_neg_act_flag: 'N', sum_assign_level: 'SL_Taskrsrc', loaded_scope_level: 7, export_flag: 'Y' }]);
     const wd = p.calendar.workDays || [false, true, true, true, true, true, false];
-    const day = k => '(0||' + (k + 1) + '()(' + (wd[k] ? M.slots.map((s, j) => '(0||' + j + '(f|' + s[1] + '|s|' + s[0] + ')())').join('') : '') + '))';
+    const day = k => '(0||' + (k + 1) + '()(' + (wd[k] ? M.daySlots(k).map((s, j) => '(0||' + j + '(f|' + s[1] + '|s|' + s[0] + ')())').join('') : '') + '))';
     const exc = (p.calendar.holidays || []).map((h, j) => '(0||' + j + '(d|' + (KP.dn(h.date) + 25569) + ')())').join('');
     const cdata = '(0||CalendarData()((0||DaysOfWeek()(' + [0, 1, 2, 3, 4, 5, 6].map(day).join('') + '))(0||Exceptions()(' + exc + '))))';
     const nwd = wd.filter(Boolean).length;
@@ -458,7 +473,7 @@
     o.push('<Currency>' + el('DecimalPlaces', 2) + el('DecimalSymbol', 'Period') + el('DigitGroupingSymbol', 'Comma') + el('ExchangeRate', 1) + el('Id', 'THB') + el('Name', 'Thai Baht') + el('NegativeSymbol', '(#1.1)') + el('ObjectId', 1) + el('PositiveSymbol', '#1.1') + el('Symbol', '฿') + '</Currency>');
     const nwd = wd.filter(Boolean).length;
     o.push('<Calendar>' + el('HoursPerDay', hpd) + el('HoursPerMonth', Math.round(hpd * nwd * 52 / 12)) + el('HoursPerWeek', hpd * nwd) + el('HoursPerYear', hpd * nwd * 52) + el('IsDefault', 1) + el('IsPersonal', 0) + el('Name', p.calendar.name || 'Standard') + el('ObjectId', 1) + el('Type', 'Global') +
-      '<StandardWorkWeek>' + DOW.map((d, k) => '<StandardWorkHours>' + el('DayOfWeek', d) + (wd[k] ? M.slots.map(s => '<WorkTime>' + el('Start', s[0] + ':00') + el('Finish', fm(s[1])) + '</WorkTime>').join('') : '') + '</StandardWorkHours>').join('') + '</StandardWorkWeek>' +
+      '<StandardWorkWeek>' + DOW.map((d, k) => '<StandardWorkHours>' + el('DayOfWeek', d) + (wd[k] ? M.daySlots(k).map(s => '<WorkTime>' + el('Start', s[0] + ':00') + el('Finish', fm(s[1])) + '</WorkTime>').join('') : '') + '</StandardWorkHours>').join('') + '</StandardWorkWeek>' +
       '<HolidayOrExceptions>' + (p.calendar.holidays || []).map(h => '<HolidayOrException>' + el('Date', h.date + 'T00:00:00') + '</HolidayOrException>').join('') + '</HolidayOrExceptions></Calendar>');
     const pid = (p.name || 'KENPLAN').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'KENPLAN';
     o.push('<Project>' + el('ActivityDefaultActivityType', 'Task Dependent') + el('ActivityDefaultCalendarObjectId', 1) + el('ActivityDefaultDurationType', 'Fixed Duration and Units') + el('ActivityDefaultPercentCompleteType', 'Duration') + el('CriticalActivityFloatLimit', 0) + el('CriticalActivityPathType', 'Critical Float') + el('DataDate', T(M.d0(KP.dn(p.dataDate)))) + el('DefaultCalendarObjectId', 1) + el('FinishDate', T(M.d1(r.finish))) + el('Id', pid) + el('Name', p.name || pid) + el('ObjectId', 1) + el('PlannedStartDate', T(M.d0(KP.dn(p.start)))) + (p.deadline ? el('MustFinishByDate', T(M.d1(KP.dn(p.deadline)))) : '') + el('Status', 'Active'));
