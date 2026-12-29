@@ -154,7 +154,7 @@
         else if (t === 0 && !working) { const tp = one(w, 'TimePeriod'); if (tp) addRange(txt(tp, 'FromDate'), txt(tp, 'ToDate')); }
       }
       for (const ex of kids(one(cal, 'Exceptions'), 'Exception')) { if (txt(ex, 'DayWorking') === '1') continue; const tp = one(ex, 'TimePeriod'); if (tp) addRange(txt(tp, 'FromDate'), txt(tp, 'ToDate')); }
-      return { name: txt(cal, 'Name'), workDays: wdays, holidays: hol };
+      const seen = new Set(); return { name: txt(cal, 'Name'), workDays: wdays, holidays: hol.filter(h => !seen.has(h.date) && seen.add(h.date)) };
     };
     const cal = cals.find(c => txt(c, 'UID') === calUid) || cals[0];
     if (cal) { const c = parseCal(cal); p.calendar.name = c.name || p.calendar.name; p.calendar.workDays = c.workDays; p.calendar.holidays = c.holidays; }

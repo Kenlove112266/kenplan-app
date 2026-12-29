@@ -526,7 +526,7 @@
       const x0 = right ? m.cx - 6 : m.cx - 8 - w, x1 = right ? m.cx + 8 + w : m.cx + 6;
       m.right = right; m.lane = -1;
       for (let i = 0; i < MAXL; i++) if (lanes[i] == null || lanes[i] + 8 <= x0) { m.lane = i; lanes[i] = x1; break; }
-      if (m.lane < 0) { let i = 0; for (let j = 1; j < MAXL; j++) if (lanes[j] < lanes[i]) i = j; m.lane = i; m.noLabel = true; lanes[i] = Math.max(lanes[i], m.cx + 6); }
+      if (m.lane < 0) m.noLabel = true; // no free row: diamond goes on the bar itself, name on hover
     }
     const nL = Math.max(1, lanes.length), LH = 14, by = 6 + nL * LH + 4, H = by + 18 + 22;
     can.style.height = H + 'px'; can.width = W * dpr; can.height = H * dpr; const g = can.getContext('2d'); g.scale(dpr, dpr);
@@ -543,8 +543,9 @@
       tlHits.push([x1, x2, t.uid, t.name, by, by + 18]);
     }
     for (const m of ms) {
-      const t = m.t, cy = 6 + m.lane * LH + LH / 2, cx = m.cx;
-      if (m.lane > 0) { g.strokeStyle = C.line2; g.lineWidth = 1; g.setLineDash([2, 2]); g.beginPath(); g.moveTo(cx + .5, cy + 5); g.lineTo(cx + .5, by); g.stroke(); g.setLineDash([]); }
+      const t = m.t, cx = m.cx;
+      if (m.noLabel) { const cy = by + 9; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx, cy - 6); g.lineTo(cx + 6, cy); g.lineTo(cx, cy + 6); g.lineTo(cx - 6, cy); g.fill(); g.fillStyle = t._crit ? C.crit : C.ms; g.beginPath(); g.moveTo(cx, cy - 4.5); g.lineTo(cx + 4.5, cy); g.lineTo(cx, cy + 4.5); g.lineTo(cx - 4.5, cy); g.fill(); tlHits.unshift([cx - 6, cx + 6, t.uid, t.name, cy - 7, cy + 7]); continue; }
+      const cy = 6 + m.lane * LH + LH / 2;
       g.fillStyle = t._crit ? C.crit : C.ms; g.beginPath(); g.moveTo(cx, cy - 5); g.lineTo(cx + 5, cy); g.lineTo(cx, cy + 5); g.lineTo(cx - 5, cy); g.fill();
       if (!m.noLabel) { g.fillStyle = C.ink2; if (m.right) g.fillText(t.name, cx + 8, cy); else { g.textAlign = 'right'; g.fillText(t.name, cx - 8, cy); g.textAlign = 'left'; } }
       tlHits.push([cx - 6, cx + 6, t.uid, t.name, cy - 7, cy + 7]);
@@ -1142,7 +1143,7 @@
         modal('กำลังเปิดไฟล์', '<p>กำลังอ่าน <b>' + esc(o.name) + '</b> ...</p><p class="mut">ไฟล์ใหญ่อาจใช้เวลา 5–20 วินาที</p>', []);
         const r = await api.convert(o.path);
         $('#modal').classList.remove('on');
-        if (!r || r.error) throw new Error('อ่านไฟล์ไม่สำเร็จ: ' + ((r && r.error) || '') + (o.ext === '.mpp' ? '\n(ไฟล์อาจมีรหัสผ่าน เสียหาย หรือเป็นเวอร์ชันที่ไม่รองรับ — ลองบันทึกเป็น XML จาก MS Project แทน)' : ''));
+        if (!r || r.error) throw new Error('อ่านไฟล์ไม่สำเร็จ: ' + ((r && r.error) || '') + (o.ext === '.mpp' ? (/main class|mpxj\.jar|ClassNotFound|ไม่ครบ/i.test((r && r.error) || '') ? '\n\n(ตัวอ่านไฟล์ .mpp ในเครื่องนี้ไม่ครบหรือเรียกไม่ได้ — ติดตั้ง KenPlan_Setup เวอร์ชันล่าสุดทับของเดิม ถ้ายังไม่ได้ส่งไฟล์ mpp.log ในโฟลเดอร์ข้อมูลโปรแกรมมาให้ตรวจ)' : '\n(ไฟล์อาจมีรหัสผ่าน เสียหาย หรือเป็นเวอร์ชันที่ไม่รองรับ — ลองบันทึกเป็น XML จาก MS Project แทน)') : ''));
         loadProject(KPIO.fromMSPDI(r.text), null); setDirty(true);
         return toast('เปิด ' + o.name + ' แล้ว (' + P.tasks.length + ' รายการ) · บันทึกเป็น .kenplan หรือส่งออก XML ได้', 4000);
       }
